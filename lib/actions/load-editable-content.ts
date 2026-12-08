@@ -74,7 +74,7 @@ export async function loadEditableContentAction(
       data: { content: matter(file.text).content, revision: file.revision },
     };
   } catch (error) {
-    console.error('Failed to load editable content:', key, error);
+    console.error('[editor] loading content failed', { key, error });
     return createActionError(error, 'Failed to load content');
   }
 }

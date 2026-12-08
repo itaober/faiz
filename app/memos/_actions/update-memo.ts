@@ -60,7 +60,7 @@ export async function updateMemoAction(input: IUpdateMemoInput): Promise<ActionR
 
     return { success: true, data: memo };
   } catch (error) {
-    console.error('Failed to update memo:', error);
+    console.error('[memos] update failed', { id: input.id, error });
     return createActionError(error, 'Failed to update memo');
   }
 }

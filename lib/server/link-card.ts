@@ -415,10 +415,7 @@ export const getLinkCard = async (href: string, type?: LinkCardType): Promise<Li
         }
       }
     } catch (error) {
-      console.warn(
-        `Link card unavailable for ${initial.url}:`,
-        error instanceof Error ? error.message : error,
-      );
+      console.warn('[link-card] unavailable; showing the fallback', { url: initial.url, error });
       refreshFailed = true;
       data = cached && !cached.data.unavailable ? cached.data : getLinkCardFallback(initial);
     }

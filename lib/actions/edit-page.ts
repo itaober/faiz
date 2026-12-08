@@ -69,7 +69,7 @@ export async function updatePageAction(
 
     return { success: true, data: { revision: written.revision } };
   } catch (error) {
-    console.error('Failed to update page:', error);
+    console.error('[pages] update failed', { page: input.page, error });
     return createActionError(error, 'Failed to update page');
   }
 }

@@ -156,7 +156,11 @@ export async function createRecordAction(input: IRecordInput): Promise<ActionRes
 
     return { success: true, data: record };
   } catch (error) {
-    console.error('Failed to create record:', error);
+    console.error('[records] create failed', {
+      type: input.record?.type,
+      link: input.record?.link,
+      error,
+    });
     return createActionError(error, 'Failed to create record');
   }
 }
@@ -197,7 +201,7 @@ export async function updateRecordAction(
 
     return { success: true, data: record };
   } catch (error) {
-    console.error('Failed to update record:', error);
+    console.error('[records] update failed', { original: input.original, error });
     return createActionError(error, 'Failed to update record');
   }
 }
@@ -224,7 +228,7 @@ export async function deleteRecordAction(input: IDeleteRecordInput): Promise<Act
     await writeRecords(removeRecord(records, input.original), revision);
     return { success: true };
   } catch (error) {
-    console.error('Failed to delete record:', error);
+    console.error('[records] delete failed', { original: input.original, error });
     return createActionError(error, 'Failed to delete record');
   }
 }

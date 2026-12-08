@@ -44,7 +44,7 @@ export async function deleteMemoAction(input: IDeleteMemoInput): Promise<ActionR
 
     return { success: true };
   } catch (error) {
-    console.error('Failed to delete memo:', error);
+    console.error('[memos] delete failed', { id: input.id, error });
     return createActionError(error, 'Failed to delete memo');
   }
 }
