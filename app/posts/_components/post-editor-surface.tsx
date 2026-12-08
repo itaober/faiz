@@ -3,7 +3,7 @@
 import dayjs from 'dayjs';
 import { CalendarIcon, PinIcon, Trash2Icon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import PostTitle from '@/app/_components/post-title';
 import { useEditMode } from '@/components/edit-mode-context';
 import type { ActionBarTool, EditViewMode } from '@/components/editing/action-bar';
@@ -27,6 +27,7 @@ import {
   mdxToEditorMarkdown,
   transformOutsideMdxBlocks,
 } from '@/lib/mdx-editing';
+import { unwrapActionResult } from '@/lib/types/action-result';
 import { cn } from '@/lib/utils';
 import {
   groupConsecutiveMdxImages,
@@ -85,7 +86,7 @@ export default function PostEditorSurface({
     isDeleting,
     submit,
     remove,
-  } = useContentEditor(isSignedIn);
+  } = useContentEditor();
   const [title, setTitle] = useState(post?.title ?? '');
   const [tags, setTags] = useState(post?.tags.join(', ') ?? '');
   const [pinned, setPinned] = useState(Boolean(post?.pinned));
@@ -103,16 +104,6 @@ export default function PostEditorSurface({
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
   const pinDirty = pinned !== Boolean(post?.pinned);
-
-  useEffect(() => {
-    setTitle(post?.title ?? '');
-    setTags(post?.tags.join(', ') ?? '');
-    setPinned(Boolean(post?.pinned));
-    setCreatedDate(formatPostDateInput(post?.createdTime));
-    setContent(mdxToEditorMarkdown(initialContent ?? ''));
-    setContentRevision(revision);
-    setStagedImages([]);
-  }, [post, initialContent, revision]);
 
   const openPostDatePicker = () => {
     const input = postDateInputRef.current;
@@ -170,10 +161,7 @@ export default function PostEditorSurface({
               })
             : await createPostAction(payload);
 
-        if (!result.success) {
-          throw new Error(result.error || 'Save failed');
-        }
-        return result.data;
+        return unwrapActionResult(result, 'Save failed');
       },
     });
   };
@@ -192,10 +180,7 @@ export default function PostEditorSurface({
         router.refresh();
       },
       run: async () => {
-        const result = await deletePostAction({ slug: post.slug });
-        if (!result.success) {
-          throw new Error(result.error || 'Delete failed');
-        }
+        unwrapActionResult(await deletePostAction({ slug: post.slug }), 'Delete failed');
       },
     });
   };

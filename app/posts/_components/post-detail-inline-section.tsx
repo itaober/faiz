@@ -36,17 +36,24 @@ export default function PostDetailInlineSection({ post, children }: IPostDetailI
     Promise.all([
       postEditorPreloader.preload().catch(() => undefined),
       loadEditableContentAction({ kind: 'post', slug: post.slug }),
-    ]).then(([, result]) => {
-      if (!active) {
-        return;
-      }
-      if (!result.success) {
-        toast.error(result.error);
-        setEditMode(false);
-        return;
-      }
-      setDraft(result.data ?? null);
-    });
+    ])
+      .then(([, result]) => {
+        if (!active) {
+          return;
+        }
+        if (!result.success) {
+          toast.error(result.error);
+          setEditMode(false);
+          return;
+        }
+        setDraft(result.data ?? null);
+      })
+      .catch(() => {
+        if (active) {
+          toast.error('Failed to open editor');
+          setEditMode(false);
+        }
+      });
 
     return () => {
       active = false;
@@ -58,6 +65,7 @@ export default function PostDetailInlineSection({ post, children }: IPostDetailI
   if (isEditMode && draft) {
     return (
       <PostEditorSurface
+        key={draft.revision}
         post={post}
         initialContent={draft.content}
         revision={draft.revision}

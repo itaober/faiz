@@ -1,6 +1,7 @@
 'use client';
 
 import { createAssetUploadAction } from '@/lib/actions/create-asset-upload';
+import { unwrapActionResult } from '@/lib/types/action-result';
 import type { StagedEditorImage } from '@/lib/utils/editor-image';
 
 interface IUploadStagedEditorImagesInput {
@@ -28,19 +29,21 @@ export const uploadStagedEditorImage = async (image: Omit<StagedEditorImage, 'al
     blur: image.blur,
   });
 
-  if (!result.success || !result.data) {
-    throw new Error(result.success ? 'Upload failed' : result.error);
+  const upload = unwrapActionResult(result, 'Upload failed');
+  if (!upload) {
+    throw new Error('Upload failed');
   }
   // The content already points at `image.key`; storing the file anywhere else would leave
   // that reference dangling.
-  if (result.data.key !== image.key) {
+  if (upload.key !== image.key) {
     throw new Error('Upload failed: unexpected image key');
   }
 
-  const response = await fetch(result.data.uploadUrl, {
+  const response = await fetch(upload.uploadUrl, {
     method: 'PUT',
-    headers: result.data.headers,
+    headers: upload.headers,
     body: image.blob,
+    signal: AbortSignal.timeout(60_000),
   });
   if (!response.ok) {
     throw new Error(`Upload failed (${response.status})`);

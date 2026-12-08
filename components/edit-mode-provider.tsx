@@ -9,7 +9,7 @@ import { EditModeContext } from './edit-mode-context';
 const EDIT_MODE_STORAGE_KEY = 'FAIZ_EDIT_MODE';
 
 export function EditModeProvider({ children }: { children: ReactNode }) {
-  const { isSignedIn, isSessionLoaded, signIn, signOut } = useEditSession();
+  const { isSignedIn, isSessionLoaded, signIn, signOut, markSignedOut } = useEditSession();
   const [isEditMode, setIsEditMode] = useState(false);
   const [isEditModeLoaded, setIsEditModeLoaded] = useState(false);
 
@@ -51,12 +51,14 @@ export function EditModeProvider({ children }: { children: ReactNode }) {
       isSessionLoaded,
       signIn,
       signOut,
+      markSignedOut,
     }),
     [
       isEditMode,
       isEditModeLoaded,
       isSessionLoaded,
       isSignedIn,
+      markSignedOut,
       setEditMode,
       signIn,
       signOut,

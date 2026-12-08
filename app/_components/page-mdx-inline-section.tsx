@@ -41,17 +41,24 @@ export default function PageMdxInlineSection({
     Promise.all([
       pageMdxEditorPreloader.preload().catch(() => undefined),
       loadEditableContentAction({ kind: 'page', page }),
-    ]).then(([, result]) => {
-      if (!active) {
-        return;
-      }
-      if (!result.success) {
-        toast.error(result.error);
-        setEditMode(false);
-        return;
-      }
-      setDraft(result.data ?? null);
-    });
+    ])
+      .then(([, result]) => {
+        if (!active) {
+          return;
+        }
+        if (!result.success) {
+          toast.error(result.error);
+          setEditMode(false);
+          return;
+        }
+        setDraft(result.data ?? null);
+      })
+      .catch(() => {
+        if (active) {
+          toast.error('Failed to open editor');
+          setEditMode(false);
+        }
+      });
 
     return () => {
       active = false;
@@ -63,6 +70,7 @@ export default function PageMdxInlineSection({
   if (isEditMode && draft) {
     return (
       <PageMdxEditorSurface
+        key={draft.revision}
         page={page}
         title={title}
         initialContent={draft.content}

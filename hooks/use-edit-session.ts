@@ -53,10 +53,13 @@ export function useEditSession() {
     setIsSignedIn(false);
   }, []);
 
+  const markSignedOut = useCallback(() => setIsSignedIn(false), []);
+
   return {
     isSignedIn,
     isSessionLoaded,
     signIn,
     signOut,
+    markSignedOut,
   };
 }

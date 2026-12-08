@@ -23,7 +23,7 @@ import { type SlashItem, SlashList, type SlashListRef } from './slash-list';
 export { registerGalleryStaging } from './gallery-staging-store';
 export { groupAdjacentImages } from './group-images';
 export { ImageGallery } from './image-gallery-extension';
-export { registerImagePreview } from './image-preview-store';
+export { registerImagePreview, releaseImagePreviews } from './image-preview-store';
 
 export const StagedImage = Image.extend({
   renderMarkdown: (node, _helpers, context) =>

@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { useEditMode } from '@/components/edit-mode-context';
+import { isAuthError } from '@/lib/types/action-result';
+
 export interface EditorTask<T> {
   /** The async work to run; only called once signed in. */
   run: () => Promise<T>;
@@ -24,7 +27,8 @@ export interface EditorTask<T> {
  * own async work and copy via `EditorTask` — keeping all the boilerplate in one
  * place instead of four near-identical copies.
  */
-export function useContentEditor(isSignedIn: boolean) {
+export function useContentEditor() {
+  const { isSignedIn, markSignedOut } = useEditMode();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -44,10 +48,19 @@ export function useContentEditor(isSignedIn: boolean) {
         task.onSuccess?.(result);
         return typeof task.success === 'function' ? task.success(result) : task.success;
       },
-      error: (error: unknown) =>
-        (error instanceof Error ? error.message : '') ||
-        task.errorFallback ||
-        'Something went wrong',
+      error: (error: unknown) => {
+        // The session lapsed while the tab was open: sign in again and the draft is still here.
+        if (isAuthError(error)) {
+          markSignedOut();
+          setConfirmOpen(false);
+          setSettingsOpen(true);
+        }
+        return (
+          (error instanceof Error ? error.message : '') ||
+          task.errorFallback ||
+          'Something went wrong'
+        );
+      },
       finally: () => setBusy(false),
     });
   };

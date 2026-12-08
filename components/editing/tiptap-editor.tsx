@@ -37,11 +37,14 @@ import {
   ImageGallery,
   registerGalleryStaging,
   registerImagePreview,
+  releaseImagePreviews,
   SlashCommand,
   StagedImage,
 } from './tiptap/extensions';
 import { EditorLinkCard } from './tiptap/link-card-extension';
 import { MdxBlock } from './tiptap/mdx-block-extension';
+
+const MAX_IMAGES_PER_BATCH = 20;
 
 interface ITiptapEditorProps {
   value: string;
@@ -96,6 +99,7 @@ export default function TiptapEditor({
   const onChangeRef = useRef(onChange);
   const insertRef = useRef(insertUploadedImages);
   const onImagesStagedRef = useRef(onImagesStaged);
+  const previewKeysRef = useRef<string[]>([]);
 
   useEffect(() => {
     valueRef.current = value;
@@ -133,23 +137,38 @@ export default function TiptapEditor({
       if (!valid.length) {
         return [];
       }
+      if (valid.length > MAX_IMAGES_PER_BATCH) {
+        toast.error(`Up to ${MAX_IMAGES_PER_BATCH} images at a time; the rest were skipped`);
+      }
+      const batch = valid.slice(0, MAX_IMAGES_PER_BATCH);
 
+      let skipped = 0;
       const process = async () => {
         const staged: StagedEditorImage[] = [];
-        for (const file of valid) {
-          const compressed = await compressImage(file);
-          const imageId = generateEditorImageId();
-          const key = buildAssetKey({ entityId: uploadEntityId, imageId, scope: uploadScope });
-          registerImagePreview(key, URL.createObjectURL(compressed.blob));
+        let firstError: unknown;
+        for (const file of batch) {
+          try {
+            const compressed = await compressImage(file);
+            const imageId = generateEditorImageId();
+            const key = buildAssetKey({ entityId: uploadEntityId, imageId, scope: uploadScope });
+            registerImagePreview(key, URL.createObjectURL(compressed.blob));
+            previewKeysRef.current.push(key);
 
-          staged.push({
-            ...compressed,
-            alt: getImageCaptionFromFilename(file.name),
-            imageId,
-            key,
-            scope: uploadScope,
-            uploadEntityId,
-          });
+            staged.push({
+              ...compressed,
+              alt: getImageCaptionFromFilename(file.name),
+              imageId,
+              key,
+              scope: uploadScope,
+              uploadEntityId,
+            });
+          } catch (error) {
+            firstError ??= error;
+            skipped += 1;
+          }
+        }
+        if (!staged.length) {
+          throw firstError;
         }
         onImagesStagedRef.current?.(staged);
         return staged;
@@ -157,8 +176,11 @@ export default function TiptapEditor({
 
       const promise = process();
       toast.promise(promise, {
-        loading: valid.length > 1 ? `Processing ${valid.length} images…` : 'Processing image…',
-        success: 'Image ready · uploads on save',
+        loading: batch.length > 1 ? `Processing ${batch.length} images…` : 'Processing image…',
+        success: () =>
+          skipped
+            ? `Skipped ${skipped} unreadable image${skipped > 1 ? 's' : ''} · the others upload on save`
+            : 'Image ready · uploads on save',
         error: error => (error instanceof Error ? error.message : 'Failed to process image'),
       });
       return promise;
@@ -303,6 +325,12 @@ export default function TiptapEditor({
   useEffect(() => {
     editorRef.current = editor;
   }, [editor]);
+
+  // Previews outlive a save on purpose (swapping to the public URL would flash), so they go with the editor.
+  useEffect(() => {
+    const previewKeys = previewKeysRef.current;
+    return () => releaseImagePreviews(previewKeys);
+  }, []);
 
   // Keep the gallery node's "add images" wired to the latest staging closure.
   useEffect(() => {

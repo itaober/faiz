@@ -2,13 +2,15 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
+import { useEditMode } from '@/components/edit-mode-context';
 import PageEditBar from '@/components/editing/page-edit-bar';
 import { useConsecutiveClicks } from '@/hooks/use-consecutive-clicks';
 import { useMounted } from '@/hooks/use-mounted';
 import { formatTime } from '@/lib/dayjs';
 
-import { useMemosContext } from '../_context/use-memos-context';
+import { useMemosContext } from '../_context/memos-context-value';
 import { loadMemoEditorSurface, memoEditorPreloader } from './memo-editor-loader';
 
 const MemoEditorSurface = dynamic(loadMemoEditorSurface, { ssr: false });
@@ -16,7 +18,8 @@ const MemoEditorSurface = dynamic(loadMemoEditorSurface, { ssr: false });
 const COMPOSE_ID = 'compose';
 
 export default function MemosTitle() {
-  const { isEdit, toggleEdit, editingId, setEditingId } = useMemosContext();
+  const { isEditMode, toggleEditMode } = useEditMode();
+  const { editingId, setEditingId } = useMemosContext();
   const mounted = useMounted();
   const [draftCreatedTime, setDraftCreatedTime] = useState('');
   const preloadEditor = useCallback(() => {
@@ -24,12 +27,14 @@ export default function MemosTitle() {
   }, []);
   const openComposer = useCallback(() => {
     setDraftCreatedTime(formatTime());
-    memoEditorPreloader.openAfterPreload(() => setEditingId(COMPOSE_ID)).catch(() => undefined);
+    memoEditorPreloader
+      .openAfterPreload(() => setEditingId(COMPOSE_ID))
+      .catch(() => toast.error('Failed to open editor'));
   }, [setEditingId]);
 
-  const handleClick = useConsecutiveClicks({ threshold: 5, onTrigger: toggleEdit });
+  const handleClick = useConsecutiveClicks({ threshold: 5, onTrigger: toggleEditMode });
 
-  const canEdit = mounted && isEdit;
+  const canEdit = mounted && isEditMode;
   const isComposing = canEdit && editingId === COMPOSE_ID;
 
   useEffect(() => {

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
+import test from 'node:test';
+
+import {
+  registerImagePreview,
+  releaseImagePreviews,
+  resolveEditorImageSrc,
+} from '../components/editing/tiptap/image-preview-store.ts';
+
+test('a released preview is revoked and the key falls back to the asset URL', () => {
+  const key = 'posts/hello/a.webp';
+  const previewSrc = URL.createObjectURL(new Blob(['x']));
+  registerImagePreview(key, previewSrc);
+  assert.equal(resolveEditorImageSrc(key), previewSrc);
+
+  releaseImagePreviews([key]);
+
+  assert.notEqual(resolveEditorImageSrc(key), previewSrc);
+  assert.equal(resolveObjectURL(previewSrc), undefined);
+});
+
+test('releasing only touches the keys it is given', () => {
+  const kept = URL.createObjectURL(new Blob(['y']));
+  registerImagePreview('posts/hello/b.webp', kept);
+
+  releaseImagePreviews(['posts/hello/missing.webp']);
+
+  assert.equal(resolveEditorImageSrc('posts/hello/b.webp'), kept);
+  assert.notEqual(resolveObjectURL(kept), undefined);
+});

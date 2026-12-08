@@ -2,12 +2,14 @@
 
 import dynamic from 'next/dynamic';
 import { type ReactNode, useCallback } from 'react';
+import { toast } from 'sonner';
 
+import { useEditMode } from '@/components/edit-mode-context';
 import EditHandle from '@/components/editing/edit-handle';
 import { useMounted } from '@/hooks/use-mounted';
 import type { Memo } from '@/lib/data/memos';
 
-import { useMemosContext } from '../_context/use-memos-context';
+import { useMemosContext } from '../_context/memos-context-value';
 import { loadMemoEditorSurface, memoEditorPreloader } from './memo-editor-loader';
 
 const MemoEditorSurface = dynamic(loadMemoEditorSurface, { ssr: false });
@@ -18,7 +20,8 @@ interface IMemoCardInlineProps {
 }
 
 export default function MemoCardInline({ memo, children }: IMemoCardInlineProps) {
-  const { isEdit, editingId, setEditingId } = useMemosContext();
+  const { isEditMode } = useEditMode();
+  const { editingId, setEditingId } = useMemosContext();
   const mounted = useMounted();
   const isEditing = editingId === memo.id;
 
@@ -26,7 +29,9 @@ export default function MemoCardInline({ memo, children }: IMemoCardInlineProps)
     memoEditorPreloader.preload().catch(() => undefined);
   }, []);
   const openEditor = useCallback(() => {
-    memoEditorPreloader.openAfterPreload(() => setEditingId(memo.id)).catch(() => undefined);
+    memoEditorPreloader
+      .openAfterPreload(() => setEditingId(memo.id))
+      .catch(() => toast.error('Failed to open editor'));
   }, [memo.id, setEditingId]);
 
   return (
@@ -43,7 +48,7 @@ export default function MemoCardInline({ memo, children }: IMemoCardInlineProps)
               {memo.createdTime.slice(0, 16)}
             </time>
             {/* Edit affordance sits right after the timestamp (not in the gutter). */}
-            {mounted && isEdit && !isEditing && (
+            {mounted && isEditMode && !isEditing && (
               <EditHandle
                 className="fz-handle-inline"
                 onClick={openEditor}

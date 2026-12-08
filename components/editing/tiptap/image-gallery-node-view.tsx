@@ -133,11 +133,15 @@ export function ImageGalleryNodeView({
     }
     const stageFiles = getGalleryStaging(editor);
     const staged = stageFiles ? await stageFiles(files) : [];
-    if (!staged.length) {
+    // Staging takes seconds; captions, order or removals made meanwhile live only in the doc.
+    const pos = getPos();
+    const live = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
+    if (!staged.length || live?.type !== node.type) {
       return;
     }
-    setImages([...images, ...staged]);
-    setSelectedIndex(count);
+    const current = parseGalleryImages(live.attrs.images);
+    setImages([...current, ...staged]);
+    setSelectedIndex(current.length);
   };
 
   return (
