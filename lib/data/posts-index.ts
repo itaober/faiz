@@ -1,18 +1,19 @@
-import dayjs from 'dayjs';
-
+import { newestFirst } from '../created-time.ts';
 import type { PostList, PostMeta } from './data.ts';
 
 /** Pinned first, then newest by created time. */
-export const sortPosts = (posts: PostList): PostList =>
-  [...posts].sort((a, b) => {
+export const sortPosts = (posts: PostList): PostList => {
+  const byTime = newestFirst(posts);
+  return [...posts].sort((a, b) => {
     if (a.pinned && !b.pinned) {
       return -1;
     }
     if (!a.pinned && b.pinned) {
       return 1;
     }
-    return dayjs(b.createdTime).diff(dayjs(a.createdTime));
+    return byTime(a, b);
   });
+};
 
 /**
  * The editor only picks a day: a save moves the post to that day and keeps the time of day exactly

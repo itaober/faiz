@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 
 import MotionWrapper from '@/components/motion-wrapper';
+import { newestFirst } from '@/lib/created-time';
 import type { RecordItem as RecordDataItem, Records } from '@/lib/data/data';
 
 import { type Tab, tabList } from '../_constants';
@@ -37,7 +38,8 @@ export function RecordsListClient({ records }: RecordsListClientProps) {
     }
     const currentRecordList = [
       ...(activeTab === 'all' ? Object.values(records).flat() : records[activeTab] || []),
-    ].sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)));
+    ];
+    currentRecordList.sort(newestFirst(currentRecordList));
 
     const groupedRecordsByYear = currentRecordList.reduce(
       (acc, record) => {

@@ -85,3 +85,14 @@ test('saving a post keeps its stored time of day', () => {
   assert.equal(withCreatedDate('2026-08-18 23:39'), '2026-08-18 23:39');
   assert.equal(withCreatedDate('2026-08-18 23:39', ''), '2026-08-18 23:39');
 });
+
+test('newestFirst orders exactly as comparing dayjs diffs did', async () => {
+  const { default: dayjs } = await import('dayjs');
+  const { newestFirst } = await import('../lib/created-time.ts');
+  const items = Array.from({ length: 300 }, (_, i) => ({
+    i,
+    createdTime: `2026-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')} ${String(i % 24).padStart(2, '0')}:${i % 3 ? '00' : '00:30'}`,
+  }));
+  const before = [...items].sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)));
+  assert.deepEqual([...items].sort(newestFirst(items)), before);
+});

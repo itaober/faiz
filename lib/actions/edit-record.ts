@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache';
 
 import { isRecordType } from '@/lib/content-editing-validation';
 import { CONTENT_KEYS } from '@/lib/content-keys';
+import { newestFirst } from '@/lib/created-time';
 import { type RecordItem, type Records, RecordsSchema } from '@/lib/data/data';
-import dayjs, { formatTime } from '@/lib/dayjs';
+import { formatTime } from '@/lib/dayjs';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { readContentJsonForUpdate, writeContentJson } from '@/lib/storage/r2';
 import {
@@ -55,8 +56,7 @@ const readRecords = async (): Promise<{ records: Records; revision: string | nul
   };
 };
 
-const sortRecordList = (records: RecordItem[]) =>
-  [...records].sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)));
+const sortRecordList = (records: RecordItem[]) => [...records].sort(newestFirst(records));
 
 const validateRecordKey = (key: IRecordKey): ActionError | null => {
   if (!key?.title?.trim()) {

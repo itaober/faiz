@@ -3,9 +3,10 @@ import { Feed } from 'feed';
 import { marked } from 'marked';
 import { resolveAssetSrc } from '@/lib/assets';
 import { RSS_FEED_PATH } from '@/lib/constants/seo';
+import { newestFirst } from '@/lib/created-time';
 import { getMetaInfo, getPostListInfo, type PostList } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
-import { getMemos } from '@/lib/data/memos';
+import { getMemos, type MemoList } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown } from '@/lib/mdx-editing';
 import { mdxImagesToMarkdown } from '@/lib/utils/editor-image';
 
@@ -26,8 +27,6 @@ interface IFeedItem {
   category?: { name: string }[];
 }
 
-type MemoList = NonNullable<Awaited<ReturnType<typeof getMemos>>>;
-
 /** Feed readers resolve relative URLs against the feed, so asset keys become absolute URLs. */
 const resolveMarkdownImages = (markdown: string) =>
   markdown.replace(
@@ -44,9 +43,7 @@ const createPostFeedItems = async (
   feedDomain: string,
 ): Promise<IFeedItem[]> => {
   // The index lists pinned posts first, so order by date before cutting.
-  const latestPosts = [...postList]
-    .sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)))
-    .slice(0, FEED_POST_LIMIT);
+  const latestPosts = [...postList].sort(newestFirst(postList)).slice(0, FEED_POST_LIMIT);
 
   const items = await Promise.all(
     latestPosts.map(async ({ slug, title, createdTime, tags }): Promise<IFeedItem | null> => {
@@ -99,9 +96,8 @@ const createMemoFeedItems = async (
 
   return Promise.all(
     groupMemosByDate(memoList, today).map(async ([dateStr, memos]) => {
-      const sortedMemos = [...memos].sort((a, b) =>
-        dayjs(a.createdTime).diff(dayjs(b.createdTime)),
-      );
+      const byTime = newestFirst(memos);
+      const sortedMemos = [...memos].sort((a, b) => byTime(b, a));
 
       const mergedContent = await Promise.all(
         sortedMemos.map(async memo => {
