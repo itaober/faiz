@@ -17,12 +17,14 @@ export default async function MemosList() {
   const monthsIndex = await getMemosIndex();
   const loadedMonthKeys = monthsIndex.slice(0, INITIAL_MONTHS);
   const memos = await getMemosByMonths(loadedMonthKeys);
-  const nextOffset = monthsIndex.length > INITIAL_MONTHS ? INITIAL_MONTHS : null;
 
   return (
     <MotionWrapper>
       <div className="mt-6">
-        <MemosStream initialNextOffset={nextOffset}>
+        <MemosStream
+          initialOldest={loadedMonthKeys.at(-1) ?? null}
+          initialMore={monthsIndex.length > INITIAL_MONTHS}
+        >
           {memos.map((memo, index) => (
             <MotionWrapper key={memo.id}>
               <MemoCard memo={memo} eager={index < EAGER_MEMOS} />
