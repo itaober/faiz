@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
 
 import type { EditViewMode } from '@/components/editing/action-bar';
 
@@ -15,3 +15,11 @@ export interface IRecordsInlineComposerContext {
 export const RecordsInlineComposerContext = createContext<IRecordsInlineComposerContext | null>(
   null,
 );
+
+export function useRecordsInlineComposer() {
+  const context = useContext(RecordsInlineComposerContext);
+  if (!context) {
+    throw new Error('useRecordsInlineComposer must be used inside RecordsInlineComposerProvider');
+  }
+  return context;
+}

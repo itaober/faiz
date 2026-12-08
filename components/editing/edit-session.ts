@@ -23,8 +23,6 @@ export const EditSessionContext = createContext<IEditSessionContext>({
   setMobileEditing: () => undefined,
 });
 
-const useEditSession = () => useContext(EditSessionContext);
-
 /** Lets the editor flag mobile-editing so the dock yields its pill slot. */
 export const useSetMobileEditing = () => useContext(EditSessionContext).setMobileEditing;
 
@@ -36,7 +34,7 @@ export const useSetMobileEditing = () => useContext(EditSessionContext).setMobil
  * bar morphs smoothly rather than flickering through an empty state.
  */
 export function useDockedActionBar(config: ActionBarSession) {
-  const { setSession } = useEditSession();
+  const { setSession } = useContext(EditSessionContext);
   const latest = useRef(config);
   const published = useRef<ActionBarSession | null>(null);
 

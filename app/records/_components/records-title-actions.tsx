@@ -8,7 +8,7 @@ import type { ActionBarTool } from '@/components/editing/action-bar';
 import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 
-import { useRecordsInlineComposer } from './use-records-inline-composer';
+import { useRecordsInlineComposer } from './records-inline-composer-state';
 
 /**
  * Records list action bar. Carries a browse/edit toggle: in `preview` a record
