@@ -100,6 +100,9 @@ const buildIndex = async (): Promise<MiniSearch<SearchDoc>> => {
         import('minisearch'),
         fetch('/api/search'),
       ]);
+      if (!res.ok) {
+        throw new Error(`Search index failed (${res.status})`);
+      }
       const { docs } = (await res.json()) as { docs: SearchDoc[] };
 
       const mini = new MiniSearchCtor<SearchDoc>({
@@ -122,7 +125,10 @@ const buildIndex = async (): Promise<MiniSearch<SearchDoc>> => {
       mini.addAll(docs);
       index = mini;
       return mini;
-    })();
+    })().catch(error => {
+      indexPromise = null;
+      throw error;
+    });
   }
   return indexPromise;
 };
@@ -198,6 +204,7 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
   const [panelOpen, setPanelOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [ready, setReady] = useState(index != null);
+  const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -223,11 +230,10 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
 
   useEffect(() => {
     let alive = true;
-    buildIndex().then(() => {
-      if (alive) {
-        setReady(true);
-      }
-    });
+    buildIndex().then(
+      () => alive && setReady(true),
+      () => alive && setFailed(true),
+    );
     return () => {
       alive = false;
     };
@@ -399,7 +405,7 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
           </div>
         ) : visible.length === 0 ? (
           <div className="text-muted-foreground my-auto p-4 text-center text-sm">
-            {ready ? 'No results' : 'Searching…'}
+            {ready ? 'No results' : failed ? 'Search unavailable' : 'Searching…'}
           </div>
         ) : (
           grouped.map(group => {
