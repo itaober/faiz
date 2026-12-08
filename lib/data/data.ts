@@ -5,6 +5,12 @@ import { readContentJson } from '@/lib/storage/r2';
 
 import { cachedResource } from './common';
 
+/** Null when the file does not exist; throws when it does not match `schema`. */
+const readJson = async <T>(key: string, schema: z.ZodType<T>) => {
+  const data = await readContentJson(key);
+  return data === null ? null : schema.parse(data);
+};
+
 export const MetaSchema = z.object({
   name: z.string(),
   bio: z.string().optional(),
@@ -17,11 +23,7 @@ export const MetaSchema = z.object({
     .optional(),
 });
 
-export const getMetaInfo = cachedResource(
-  'meta',
-  async () => MetaSchema.parse(await readContentJson(CONTENT_KEYS.site)),
-  null,
-);
+export const getMetaInfo = cachedResource('meta', () => readJson(CONTENT_KEYS.site, MetaSchema));
 
 export const RecordItemSchema = z.object({
   title: z.string(),
@@ -44,10 +46,8 @@ export type RecordType = keyof z.infer<typeof RecordsSchema>;
 export type RecordItem = z.infer<typeof RecordItemSchema>;
 export type Records = z.infer<typeof RecordsSchema>;
 
-export const getRecordsInfo = cachedResource(
-  'records',
-  async () => RecordsSchema.parse(await readContentJson(CONTENT_KEYS.records)),
-  null,
+export const getRecordsInfo = cachedResource('records', () =>
+  readJson(CONTENT_KEYS.records, RecordsSchema),
 );
 
 export const PostMetaSchema = z.object({
@@ -63,8 +63,6 @@ export const PostListSchema = z.array(PostMetaSchema);
 export type PostMeta = z.infer<typeof PostMetaSchema>;
 export type PostList = z.infer<typeof PostListSchema>;
 
-export const getPostListInfo = cachedResource(
-  'post list',
-  async () => PostListSchema.parse(await readContentJson(CONTENT_KEYS.postsIndex)),
-  null,
+export const getPostListInfo = cachedResource('post list', () =>
+  readJson(CONTENT_KEYS.postsIndex, PostListSchema),
 );

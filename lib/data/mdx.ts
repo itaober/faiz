@@ -24,20 +24,14 @@ export const parseMDX = (raw: string | null) => (raw ? MDXSchema.parse(matter(ra
 // ================================
 // MDX Fetchers
 // ================================
-export const getAboutMDX = cachedResource(
-  'about.mdx',
-  async () => parseMDX(await readContent(CONTENT_KEYS.page('about'))),
-  null,
+export const getAboutMDX = cachedResource('about.mdx', async () =>
+  parseMDX(await readContent(CONTENT_KEYS.page('about'))),
 );
 
-export const getLinesMDX = cachedResource(
-  'lines.mdx',
-  async () => parseMDX(await readContent(CONTENT_KEYS.page('lines'))),
-  null,
+export const getLinesMDX = cachedResource('lines.mdx', async () =>
+  parseMDX(await readContent(CONTENT_KEYS.page('lines'))),
 );
 
-export const getPostMDX = cachedResource(
-  'post',
-  async (slug: string) => parseMDX(await readContent(CONTENT_KEYS.post(slug))),
-  null,
+export const getPostMDX = cachedResource('post', async (slug: string) =>
+  parseMDX(await readContent(CONTENT_KEYS.post(slug))),
 );
