@@ -7,16 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import HoverCard from '@/components/hover-card';
 import Skeleton from '@/components/skeleton';
+import type { LinkPreviewData } from '@/lib/server/link-preview';
 import { cn } from '@/lib/utils';
-
-interface LinkPreviewData {
-  url: string;
-  hostname: string;
-  title: string;
-  description?: string;
-  siteName?: string;
-  iconUrl?: string;
-}
 
 type LinkPreviewRequest =
   | { href: string; status: 'loading' }

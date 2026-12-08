@@ -11,6 +11,7 @@ export interface IEditModeContextValue {
   isSessionLoaded: boolean;
   signIn: (key: string) => Promise<void>;
   signOut: () => Promise<void>;
+  markSignedOut: () => void;
 }
 
 export const EditModeContext = createContext<IEditModeContextValue | null>(null);

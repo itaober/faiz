@@ -26,7 +26,9 @@ export async function GET(request: NextRequest) {
         'X-Content-Type-Options': 'nosniff',
       },
     });
-  } catch {
+  } catch (error) {
+    // Host only: the query of a pasted link can carry someone's token.
+    console.warn('[link-preview] preview unavailable', { host: URL.parse(url)?.host, error });
     return NextResponse.json({ error: 'Unable to load link preview' }, { status: 422 });
   }
 }

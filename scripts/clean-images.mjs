@@ -28,14 +28,39 @@ const MIN_AGE_MS = 24 * 60 * 60 * 1000;
  * Keys under the upload folders that no content text mentions, raw or URL-encoded. Matching the
  * bare key keeps anything referred to in any syntax: a JSON field, Markdown, JSX, a full URL.
  * `site/` is skipped: it holds hand-placed files such as the avatar.
+ *
+ * Every key, raw or encoded, starts with its scope, so it is in a text exactly when it starts at
+ * one of that scope's occurrences there. Checking only those spots finds the same keys as an
+ * `includes` per key and text, without reading the whole content once per image.
  */
-export const findOrphans = (objects, contents, now = Date.now()) =>
-  objects.filter(
+export const findOrphans = (objects, contents, now = Date.now()) => {
+  const candidates = objects.filter(
     ({ key, lastModified }) =>
-      isContentImageScope(key.split('/')[0]) &&
-      now - lastModified >= MIN_AGE_MS &&
-      !contents.some(text => text.includes(key) || text.includes(encodeKey(key))),
+      isContentImageScope(key.split('/')[0]) && now - lastModified >= MIN_AGE_MS,
   );
+  const keysByNeedle = new Map();
+  for (const { key } of candidates) {
+    for (const needle of new Set([key, encodeKey(key)])) {
+      keysByNeedle.set(needle, [...(keysByNeedle.get(needle) ?? []), key]);
+    }
+  }
+  const lengths = [...new Set([...keysByNeedle.keys()].map(needle => needle.length))];
+  const scopes = [...new Set(candidates.map(({ key }) => key.split('/')[0]))];
+
+  const mentioned = new Set();
+  for (const text of contents) {
+    for (const scope of scopes) {
+      for (let at = text.indexOf(scope); at !== -1; at = text.indexOf(scope, at + 1)) {
+        for (const length of lengths) {
+          for (const key of keysByNeedle.get(text.slice(at, at + length)) ?? []) {
+            mentioned.add(key);
+          }
+        }
+      }
+    }
+  }
+  return candidates.filter(({ key }) => !mentioned.has(key));
+};
 
 const decodeXml = value =>
   value

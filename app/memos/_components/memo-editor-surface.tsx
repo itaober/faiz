@@ -2,7 +2,7 @@
 
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { createMemoAction } from '@/app/memos/_actions/create-memo';
@@ -18,6 +18,7 @@ import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import type { Memo } from '@/lib/data/memos';
+import { unwrapActionResult } from '@/lib/types/action-result';
 import type { StagedEditorImage } from '@/lib/utils/editor-image';
 import { mergeByKey } from '@/lib/utils/editor-image';
 
@@ -60,23 +61,12 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     isDeleting,
     submit,
     remove,
-  } = useContentEditor(isSignedIn);
-  const [draftId, setDraftId] = useState(generateMemoDraftId);
+  } = useContentEditor();
+  const [draftId] = useState(generateMemoDraftId);
   const [imageUploadRequestId, setImageUploadRequestId] = useState(0);
 
   const isEditMode = !!memo;
   const entityId = memo?.id || draftId;
-
-  useEffect(() => {
-    if (memo) {
-      setContent(memo.content);
-      setAttachments(memo.images.map(toExistingAttachment));
-      return;
-    }
-    setDraftId(generateMemoDraftId());
-    setContent('');
-    setAttachments([]);
-  }, [memo]);
 
   const handleSubmit = () => {
     // Validate only once signed in, so a signed-out save still routes to the
@@ -120,10 +110,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
                 content: content.trim(),
                 images: imageKeys,
               });
-        if (!result.success) {
-          throw new Error(result.error || 'Operation failed');
-        }
-        return result;
+        unwrapActionResult(result, 'Operation failed');
       },
     });
   };
@@ -142,13 +129,10 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
         router.refresh();
       },
       run: async () => {
-        const result = await deleteMemoAction({
-          id: memo.id,
-          createdTime: memo.createdTime,
-        });
-        if (!result.success) {
-          throw new Error(result.error || 'Delete failed');
-        }
+        unwrapActionResult(
+          await deleteMemoAction({ id: memo.id, createdTime: memo.createdTime }),
+          'Delete failed',
+        );
       },
     });
   };

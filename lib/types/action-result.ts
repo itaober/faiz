@@ -77,3 +77,25 @@ export function createActionError(
   // names. The full error is still logged server-side by the action's catch block.
   return { success: false, error: fallbackMessage, code: 'UNKNOWN', retryable: true };
 }
+
+/** A failed action, rethrown on the client with its code kept. */
+export class ActionResultError extends Error {
+  readonly code: ActionErrorCode;
+
+  constructor(code: ActionErrorCode, message: string) {
+    super(message);
+    this.name = 'ActionResultError';
+    this.code = code;
+  }
+}
+
+export function unwrapActionResult<T>(result: ActionResult<T>, fallbackMessage: string) {
+  if (!result.success) {
+    throw new ActionResultError(result.code, result.error || fallbackMessage);
+  }
+  return result.data;
+}
+
+export const isAuthError = (error: unknown) =>
+  error instanceof ActionResultError &&
+  (error.code === 'AUTH_INVALID' || error.code === 'AUTH_EXPIRED');

@@ -89,7 +89,7 @@ export async function createAssetUploadAction(
     });
     return { success: true, data: { key, uploadUrl: url, headers } };
   } catch (error) {
-    console.error('Failed to create asset upload:', error);
+    console.error('[assets] preparing upload failed', { scope: input.scope, error });
     return createActionError(error, 'Failed to prepare upload');
   }
 }

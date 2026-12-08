@@ -11,6 +11,8 @@ import {
   writeContentJson,
 } from '@/lib/storage/r2';
 
+import { addMemoOnce, memoMonthsToSearch } from './memo-list';
+
 export const MemoSchema = z.object({
   id: z.string(),
   content: z.string(),
@@ -38,25 +40,32 @@ const getMemoMonthFromCreatedTime = (createdTime?: string) => {
 const sortMemoList = (list: MemoList) =>
   [...list].sort((a, b) => b.createdTime.localeCompare(a.createdTime));
 
+/*
+ * A failed read throws rather than reading as "no memos": the page then errors and keeps its last
+ * good render, instead of caching an empty month or a 404 for a memo that exists.
+ */
+
+/** Months that have a memo file, newest first. */
 export const getMemosIndex = cache(async (): Promise<string[]> => {
-  try {
-    const keys = await listContent(CONTENT_KEYS.memosFolder);
-    const months = keys.map(memoMonthFromKey).filter((month): month is string => Boolean(month));
-    return months.sort((a, b) => b.localeCompare(a));
-  } catch (error) {
-    console.error('Failed to fetch memos index:', error);
-    return [];
-  }
+  const keys = await listContent(CONTENT_KEYS.memosFolder);
+  const months = keys.map(memoMonthFromKey).filter((month): month is string => Boolean(month));
+  return months.sort((a, b) => b.localeCompare(a));
 });
+
+const parseMemoList = (key: string, data: unknown) => {
+  const parsed = MemoListSchema.safeParse(data ?? []);
+  if (!parsed.success) {
+    throw new Error(`[memos] ${key} does not hold a memo list`, { cause: parsed.error });
+  }
+  return parsed.data;
+};
 
 export const getMemosByMonth = async (month: string): Promise<MemoList> => {
   if (!/^\d{6}$/.test(month)) {
     return [];
   }
-
-  const raw = await readContentJson(CONTENT_KEYS.memos(month)).catch(() => []);
-  const list = MemoListSchema.parse(raw ?? []);
-  return sortMemoList(list);
+  const key = CONTENT_KEYS.memos(month);
+  return sortMemoList(parseMemoList(key, await readContentJson(key)));
 };
 
 export const getMemosByMonths = async (months: string[]): Promise<MemoList> => {
@@ -67,33 +76,21 @@ export const getMemosByMonths = async (months: string[]): Promise<MemoList> => {
   return results.flat();
 };
 
-/**
- * Resolve a single memo by id for its permalink page. The id doesn't encode the
- * month, so we scan all month files (each cached individually) and find it —
- * no change to the stored memo structure.
- */
+/** A memo by id for its permalink, reading its likeliest month first; null when no file has it. */
 export const getMemoById = cache(async (id: string): Promise<Memo | null> => {
-  try {
-    const months = await getMemosIndex();
-    const all = await getMemosByMonths(months);
-    return all.find(memo => memo.id === id) ?? null;
-  } catch (error) {
-    console.error('Failed to fetch memo by id:', error);
-    return null;
+  for (const month of memoMonthsToSearch(id, await getMemosIndex())) {
+    const memo = (await getMemosByMonth(month)).find(item => item.id === id);
+    if (memo) {
+      return memo;
+    }
   }
+  return null;
 });
 
-export const getMemos = cache(async (): Promise<MemoList> => {
-  try {
-    const months = await getMemosIndex();
-    const recentMonths = months.slice(0, 2);
-    const list = await getMemosByMonths(recentMonths);
-    return list;
-  } catch (error) {
-    console.error('Failed to fetch memos list:', error);
-    return [];
-  }
-});
+/** The latest two months, for the feed. */
+export const getMemos = cache(
+  async (): Promise<MemoList> => getMemosByMonths((await getMemosIndex()).slice(0, 2)),
+);
 
 interface ICreateMemoInput {
   id: string;
@@ -111,20 +108,17 @@ export const prependMemo = async (input: ICreateMemoInput): Promise<Memo> => {
   const memosKey = CONTENT_KEYS.memos(memoMonth);
   // null on the first memo of a month: no revision means "create", which is right.
   const file = await readContentJsonForUpdate<unknown>(memosKey);
-  const list = MemoListSchema.parse(file?.data ?? []);
-
-  const memo: Memo = {
+  const list = parseMemoList(memosKey, file?.data);
+  const next = addMemoOnce(list, {
     id: input.id,
     content: input.content,
     images: input.images ?? [],
     createdTime,
-  };
-
-  const nextList: MemoList = [memo, ...list];
-
-  await writeContentJson(memosKey, nextList, file?.revision ?? null);
-
-  return memo;
+  });
+  if (next.list !== list) {
+    await writeContentJson(memosKey, next.list, file?.revision ?? null);
+  }
+  return next.memo;
 };
 
 interface IUpdateMemoInput {
@@ -142,7 +136,7 @@ export const updateMemo = async (input: IUpdateMemoInput): Promise<Memo> => {
 
   const memosKey = CONTENT_KEYS.memos(memoMonth);
   const file = await readContentJsonForUpdate<unknown>(memosKey);
-  const list = MemoListSchema.parse(file?.data ?? []);
+  const list = parseMemoList(memosKey, file?.data);
 
   const memoIndex = list.findIndex(m => m.id === input.id);
   if (memoIndex === -1) {
@@ -178,7 +172,7 @@ export const deleteMemo = async (input: IDeleteMemoInput): Promise<Memo> => {
 
   const memosKey = CONTENT_KEYS.memos(memoMonth);
   const file = await readContentJsonForUpdate<unknown>(memosKey);
-  const list = MemoListSchema.parse(file?.data ?? []);
+  const list = parseMemoList(memosKey, file?.data);
 
   const memoToDelete = list.find(m => m.id === input.id);
   if (!memoToDelete) {

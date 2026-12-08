@@ -16,11 +16,16 @@ interface IMemoPageProps {
 }
 
 // Prerender every memo permalink; new ids created after a build still render
-// on demand (dynamicParams) and are cached like any ISR page.
+// on demand (dynamicParams) and are cached like any ISR page, which is also how
+// they render when storage can't be listed at build time.
 export async function generateStaticParams() {
-  const months = await getMemosIndex();
-  const memos = await getMemosByMonths(months);
-  return memos.map(memo => ({ id: memo.id }));
+  try {
+    const memos = await getMemosByMonths(await getMemosIndex());
+    return memos.map(memo => ({ id: memo.id }));
+  } catch (error) {
+    console.error('[memos] prerendering no permalinks: memos unavailable at build', error);
+    return [];
+  }
 }
 
 export async function generateMetadata({ params }: IMemoPageProps): Promise<Metadata> {

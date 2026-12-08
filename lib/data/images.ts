@@ -24,7 +24,7 @@ export async function getImageMeta(key: string): Promise<ImageMeta | null> {
       revalidate: IMAGE_META_REVALIDATE_SECONDS,
     })();
   } catch (error) {
-    console.warn(`Failed to read image meta for ${key}:`, error);
+    console.warn('[images] meta unavailable; rendering without it', { key, error });
     return null;
   }
 }

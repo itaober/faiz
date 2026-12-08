@@ -1,12 +1,11 @@
-import { getPostListInfo, getRecordsInfo, type RecordType } from '@/lib/data/data';
+import { RECORD_TYPES } from '@/lib/content-editing-validation';
+import { getPostListInfo, getRecordsInfo } from '@/lib/data/data';
 import { getAboutMDX, getLinesMDX, getPostMDX } from '@/lib/data/mdx';
 import { getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown, unescapeMarkdown } from '@/lib/mdx-editing';
 import { mdxImagesToMarkdown } from '@/lib/utils/editor-image';
 
 import type { SearchDoc } from './types';
-
-const RECORD_TYPES: RecordType[] = ['book', 'movie', 'tv', 'music', 'game'];
 
 /**
  * Markdown/MDX → plain text for indexing. Reuses the editor converters so

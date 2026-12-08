@@ -1,4 +1,4 @@
-import { resolveAssetSrc } from '@/lib/assets';
+import { resolveAssetSrc } from '../../../lib/assets.ts';
 
 /**
  * Newly-staged images live only in memory until the parent uploads them on save,
@@ -10,6 +10,16 @@ const previewSrcByKey = new Map<string, string>();
 
 export const registerImagePreview = (key: string, previewSrc: string) => {
   previewSrcByKey.set(key, previewSrc);
+};
+
+export const releaseImagePreviews = (keys: Iterable<string>) => {
+  for (const key of keys) {
+    const previewSrc = previewSrcByKey.get(key);
+    if (previewSrc) {
+      URL.revokeObjectURL(previewSrc);
+      previewSrcByKey.delete(key);
+    }
+  }
 };
 
 /** What an editor `<img>` loads for a stored src: the staged preview, else the public URL. */

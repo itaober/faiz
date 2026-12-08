@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { MAX_MEMO_CONTENT_LENGTH, normalizeImagePathList } from '@/lib/content-editing-validation';
+import { isNewMemoId } from '@/lib/data/memo-list';
 import type { Memo } from '@/lib/data/memos';
 import { prependMemo } from '@/lib/data/memos';
 import { requireEditSession } from '@/lib/server/edit-session';
@@ -19,6 +20,11 @@ export async function createMemoAction(input: ICreateMemoInput): Promise<ActionR
   const denied = await requireEditSession();
   if (denied) {
     return denied;
+  }
+
+  // The id names the permalink and the image keys, so only the editor's own shape is accepted.
+  if (!isNewMemoId(input.id)) {
+    return validationError('Invalid memo id');
   }
 
   const content = typeof input.content === 'string' ? input.content : '';
@@ -49,7 +55,7 @@ export async function createMemoAction(input: ICreateMemoInput): Promise<ActionR
 
     return { success: true, data: memo };
   } catch (error) {
-    console.error('Failed to create memo:', error);
+    console.error('[memos] create failed', { id: input.id, error });
     return createActionError(error, 'Failed to create memo');
   }
 }

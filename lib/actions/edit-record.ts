@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache';
 
 import { isRecordType } from '@/lib/content-editing-validation';
 import { CONTENT_KEYS } from '@/lib/content-keys';
+import { newestFirst } from '@/lib/created-time';
 import { type RecordItem, type Records, RecordsSchema } from '@/lib/data/data';
-import dayjs, { formatTime } from '@/lib/dayjs';
+import { formatTime } from '@/lib/dayjs';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { readContentJsonForUpdate, writeContentJson } from '@/lib/storage/r2';
 import {
@@ -55,8 +56,7 @@ const readRecords = async (): Promise<{ records: Records; revision: string | nul
   };
 };
 
-const sortRecordList = (records: RecordItem[]) =>
-  [...records].sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)));
+const sortRecordList = (records: RecordItem[]) => [...records].sort(newestFirst(records));
 
 const validateRecordKey = (key: IRecordKey): ActionError | null => {
   if (!key?.title?.trim()) {
@@ -156,7 +156,11 @@ export async function createRecordAction(input: IRecordInput): Promise<ActionRes
 
     return { success: true, data: record };
   } catch (error) {
-    console.error('Failed to create record:', error);
+    console.error('[records] create failed', {
+      type: input.record?.type,
+      link: input.record?.link,
+      error,
+    });
     return createActionError(error, 'Failed to create record');
   }
 }
@@ -197,7 +201,7 @@ export async function updateRecordAction(
 
     return { success: true, data: record };
   } catch (error) {
-    console.error('Failed to update record:', error);
+    console.error('[records] update failed', { original: input.original, error });
     return createActionError(error, 'Failed to update record');
   }
 }
@@ -224,7 +228,7 @@ export async function deleteRecordAction(input: IDeleteRecordInput): Promise<Act
     await writeRecords(removeRecord(records, input.original), revision);
     return { success: true };
   } catch (error) {
-    console.error('Failed to delete record:', error);
+    console.error('[records] delete failed', { original: input.original, error });
     return createActionError(error, 'Failed to delete record');
   }
 }

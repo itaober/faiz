@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useEditMode } from '@/components/edit-mode-context';
 import type { EditViewMode } from '@/components/editing/action-bar';
 import EditKeyDrawer from '@/components/editing/edit-key-drawer';
@@ -13,6 +13,7 @@ import { isMobileViewport } from '@/hooks/use-is-mobile';
 import { type IPageSaveResult, updatePageAction } from '@/lib/actions/edit-page';
 import type { EditablePage } from '@/lib/content-editing-validation';
 import { markdownTodoListsToMdx, mdxToEditorMarkdown } from '@/lib/mdx-editing';
+import { unwrapActionResult } from '@/lib/types/action-result';
 import { cn } from '@/lib/utils';
 import { mergeByKey, type StagedEditorImage } from '@/lib/utils/editor-image';
 
@@ -38,7 +39,7 @@ export default function PageMdxEditorSurface({
   const [mode, setMode] = useState<EditViewMode>(() =>
     isMobileViewport() ? 'wysiwyg' : 'preview',
   );
-  const { settingsOpen, setSettingsOpen, isSubmitting, submit } = useContentEditor(isSignedIn);
+  const { settingsOpen, setSettingsOpen, isSubmitting, submit } = useContentEditor();
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftContent, setDraftContent] = useState(() => mdxToEditorMarkdown(initialContent));
   const [contentRevision, setContentRevision] = useState(revision);
@@ -46,13 +47,6 @@ export default function PageMdxEditorSurface({
   const context = page === 'about' ? 'About' : 'Lines';
   const isSaveDisabled = isSubmitting || !draftTitle.trim();
   const readOnlyTitle = mode === 'preview';
-
-  useEffect(() => {
-    setDraftTitle(title);
-    setDraftContent(mdxToEditorMarkdown(initialContent));
-    setContentRevision(revision);
-    setStagedImages([]);
-  }, [initialContent, revision, title]);
 
   const handleSubmit = () => {
     submit<IPageSaveResult | undefined>({
@@ -74,10 +68,7 @@ export default function PageMdxEditorSurface({
           content: markdownTodoListsToMdx(draftContent),
           revision: contentRevision,
         });
-        if (!result.success) {
-          throw new Error(result.error || 'Save failed');
-        }
-        return result.data;
+        return unwrapActionResult(result, 'Save failed');
       },
     });
   };

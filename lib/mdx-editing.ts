@@ -413,8 +413,6 @@ export const mdxErrorLine = (error: unknown) => {
  * failing line and everything after it, so a mistake further down doesn't hide a valid block
  * above it. Null when the first line itself is the problem.
  */
-// ponytail: parses the rest of the document for every block that opens with `<` or `{`, about
-// 300ms to load a 41KB page. Parse once per load and look blocks up by offset if that matters.
 const parseLeading = (source: string, acorn?: Acorn) => {
   let end = source.length;
   for (;;) {
@@ -428,6 +426,33 @@ const parseLeading = (source: string, acorn?: Acorn) => {
         next = source.indexOf('\n', next) + 1;
       if (next <= 0 || next >= end) return null;
       end = next;
+    }
+  }
+};
+
+const FIRST_WINDOW = 1024;
+
+/**
+ * {@link parseLeading} for when only the first node counts. The tokenizer asks at every block
+ * that opens with `<` or `{`, and parsing the rest of the document each time made opening a page
+ * quadratic in its components. Parses a window cut after a blank line instead, doubling it until
+ * the first node ends inside: what decides where that node ends is then all in the window.
+ */
+const parseFirstNode = (source: string, acorn?: Acorn) => {
+  for (let size = FIRST_WINDOW; ; size *= 2) {
+    const blankLine = source.indexOf('\n\n', size);
+    if (blankLine < 0) {
+      return parseLeading(source, acorn);
+    }
+    const cut = blankLine + 2;
+    try {
+      const tree = parseMdx(source.slice(0, cut), acorn);
+      const end = tree.children[0]?.position?.end.offset;
+      if (end !== undefined && end < cut - 1) {
+        return tree;
+      }
+    } catch {
+      // The window may end inside the node; a larger one settles it.
     }
   }
 };
@@ -483,7 +508,7 @@ export const readMdxBlock = (source: string, acorn?: Acorn): MdxBlock | null => 
   const opensWithMdx = /^(?:<[A-Za-z]|\{)/.test(source.slice(start));
   let tree: ReturnType<typeof parseMdx> | null;
   if (opensWithMdx) {
-    tree = parseLeading(source, acorn);
+    tree = parseFirstNode(source, acorn);
   } else {
     // Text holding JSX or an expression. A paragraph or heading never spans a blank line; a
     // loose ordered list does, while the line after it is indented or opens another item.

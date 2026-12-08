@@ -11,7 +11,7 @@ interface IMemosProviderProps {
 }
 
 export function MemosProvider({ children }: IMemosProviderProps) {
-  const { isEditMode, toggleEditMode } = useEditMode();
+  const { isEditMode } = useEditMode();
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Leaving edit mode closes any open memo editor.
@@ -21,15 +21,7 @@ export function MemosProvider({ children }: IMemosProviderProps) {
     }
   }, [isEditMode]);
 
-  const value = useMemo(
-    () => ({
-      isEdit: isEditMode,
-      toggleEdit: toggleEditMode,
-      editingId,
-      setEditingId,
-    }),
-    [editingId, isEditMode, toggleEditMode],
-  );
+  const value = useMemo(() => ({ editingId, setEditingId }), [editingId]);
 
   return <MemosContext.Provider value={value}>{children}</MemosContext.Provider>;
 }

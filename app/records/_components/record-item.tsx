@@ -15,7 +15,7 @@ import type { RecordItem as RecordDataItem } from '@/lib/data/data';
 import { cn } from '@/lib/utils';
 
 import { isSquareCoverType, type Tab } from '../_constants';
-import { useRecordsInlineComposer } from './use-records-inline-composer';
+import { useRecordsInlineComposer } from './records-inline-composer-state';
 
 interface IRecordItemProps extends RecordDataItem {
   tab: Tab;

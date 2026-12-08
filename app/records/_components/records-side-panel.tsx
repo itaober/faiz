@@ -20,6 +20,7 @@ import {
 import { SUPPORTED_IMAGE_TYPES } from '@/lib/constants/image';
 import type { RecordItem } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
+import { unwrapActionResult } from '@/lib/types/action-result';
 import { sanitizeImageSegment } from '@/lib/utils/editor-image';
 
 import { isSquareCoverType, tabList } from '../_constants';
@@ -64,7 +65,7 @@ export default function RecordsSidePanel({
     isDeleting,
     submit,
     remove,
-  } = useContentEditor(isSignedIn);
+  } = useContentEditor();
   const [title, setTitle] = useState(record?.title ?? '');
   const [type, setType] = useState<RecordItem['type']>(record?.type ?? initialType);
   const {
@@ -145,10 +146,7 @@ export default function RecordsSidePanel({
                 record: nextRecord,
               })
             : await createRecordAction({ record: nextRecord });
-        if (!result.success) {
-          throw new Error(result.error || 'Save failed');
-        }
-        return result;
+        unwrapActionResult(result, 'Save failed');
       },
     });
   };
@@ -167,12 +165,12 @@ export default function RecordsSidePanel({
         router.refresh();
       },
       run: async () => {
-        const result = await deleteRecordAction({
-          original: { title: record.title, type: record.type, createdTime: record.createdTime },
-        });
-        if (!result.success) {
-          throw new Error(result.error || 'Delete failed');
-        }
+        unwrapActionResult(
+          await deleteRecordAction({
+            original: { title: record.title, type: record.type, createdTime: record.createdTime },
+          }),
+          'Delete failed',
+        );
       },
     });
   };

@@ -174,8 +174,9 @@ export async function createPostAction(
     return invalid;
   }
 
+  const slug = normalizeSlug(input.slug);
+  let stage = 'read index';
   try {
-    const slug = normalizeSlug(input.slug);
     const { posts } = await readPostList();
     if (posts.some(post => post.slug === slug)) {
       return validationError('Slug already exists');
@@ -191,18 +192,20 @@ export async function createPostAction(
       pinned: input.pinned === true || undefined,
     };
 
+    stage = 'write post';
     const written = await writeMdx(
       CONTENT_KEYS.post(slug),
       post,
       input.content,
       await unlistedRevision(slug),
     );
+    stage = 'write index';
     await savePostsIndex(current => upsertPost(current, post));
 
     revalidatePosts(slug);
     return { success: true, data: { post, revision: written.revision } };
   } catch (error) {
-    console.error('Failed to create post:', error);
+    console.error('[posts] create failed', { slug, stage, error });
     return createActionError(error, 'Failed to create post');
   }
 }
@@ -220,9 +223,10 @@ export async function updatePostAction(
     return invalid;
   }
 
+  const slug = normalizeSlug(input.slug);
+  const originalSlug = normalizeSlug(input.originalSlug);
+  let stage = 'read index';
   try {
-    const slug = normalizeSlug(input.slug);
-    const originalSlug = normalizeSlug(input.originalSlug);
     const { posts } = await readPostList();
     const existingPost = posts.find(post => post.slug === originalSlug);
 
@@ -255,21 +259,31 @@ export async function updatePostAction(
       }
     }
 
+    stage = 'write post';
     const written = await writeMdx(
       CONTENT_KEYS.post(slug),
       post,
       input.content,
       renamed ? await unlistedRevision(slug) : revision,
     );
+    stage = 'write index';
     await savePostsIndex(current => replacePost(current, originalSlug, post));
     if (renamed) {
-      await deleteContent(CONTENT_KEYS.post(originalSlug), revision ?? undefined);
+      // The post is saved and listed under its new slug by now: reporting this as a failed save
+      // would send a retry after the old slug, which the index no longer has.
+      await deleteContent(CONTENT_KEYS.post(originalSlug), revision ?? undefined).catch(error =>
+        console.error('[posts] rename left the old file behind', {
+          from: originalSlug,
+          to: slug,
+          error,
+        }),
+      );
     }
 
     revalidatePosts(slug, originalSlug);
     return { success: true, data: { post, revision: written.revision } };
   } catch (error) {
-    console.error('Failed to update post:', error);
+    console.error('[posts] update failed', { slug, originalSlug, stage, error });
     return createActionError(error, 'Failed to update post');
   }
 }
@@ -280,24 +294,26 @@ export async function deletePostAction(input: IDeletePostInput): Promise<ActionR
     return denied;
   }
 
+  const slug = normalizeSlug(input.slug);
+  if (!slug) {
+    return validationError('Slug is required');
+  }
+  let stage = 'read index';
   try {
-    const slug = normalizeSlug(input.slug);
-    if (!slug) {
-      return validationError('Slug is required');
-    }
-
     const { posts } = await readPostList();
     if (!posts.some(post => post.slug === slug)) {
       return notFoundError('Post not found');
     }
 
+    stage = 'delete post';
     await deleteContent(CONTENT_KEYS.post(slug));
+    stage = 'write index';
     await savePostsIndex(current => removePost(current, slug));
 
     revalidatePosts(slug);
     return { success: true };
   } catch (error) {
-    console.error('Failed to delete post:', error);
+    console.error('[posts] delete failed', { slug, stage, error });
     return createActionError(error, 'Failed to delete post');
   }
 }

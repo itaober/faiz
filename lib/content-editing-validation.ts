@@ -39,25 +39,6 @@ export const isContentImageExtension = (value: unknown): value is ContentImageEx
 export const normalizeContentImagePath = (value: string) =>
   value.normalize('NFKC').trim().replace(/^\/+/, '').replace(/\/+/g, '/');
 
-export const getImageExtensionFromMimeType = (mimeType: string): ContentImageExtension | null => {
-  const normalized = mimeType.split(';')[0]?.trim().toLowerCase();
-
-  if (normalized === 'image/webp') {
-    return 'webp';
-  }
-  if (normalized === 'image/jpeg' || normalized === 'image/jpg') {
-    return 'jpg';
-  }
-  if (normalized === 'image/png') {
-    return 'png';
-  }
-  if (normalized === 'image/gif') {
-    return 'gif';
-  }
-
-  return null;
-};
-
 export const isSafeContentImagePath = (
   value: unknown,
   scope?: ContentImageScope,

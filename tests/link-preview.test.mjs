@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { capRead, getLinkPreview, isBlockedLinkAddress } from '../lib/server/link-preview.ts';
+import {
+  capRead,
+  cleanText,
+  getLinkPreview,
+  isBlockedLinkAddress,
+  parseLinkPreviewHtml,
+} from '../lib/server/link-preview.ts';
 import { signLinkIconUrl, verifyLinkIconSignature } from '../lib/server/link-preview-signature.ts';
 
 test('keeps public IPv4 separate from IPv4-mapped IPv6 blocking', () => {
@@ -77,4 +83,52 @@ test('caps oversized HTML instead of refusing it, but still refuses oversized ic
 
   // Exactly at the cap is not over it.
   assert.deepEqual(capRead(60, 40, max, false), { keep: 40, done: false });
+});
+
+// Anyone can point the preview at a page they control, so markup that never closes must not
+// make the parser rescan the rest of the page from every opening.
+test('hostile pages parse in linear time', () => {
+  const url = new URL('https://example.com/');
+  const pages = [
+    '<meta '.repeat(15_000),
+    '<link '.repeat(15_000),
+    '<title>'.repeat(15_000),
+    `<title>${'<'.repeat(40_000)}</title>`,
+    `<meta property="og:title" content="${'<'.repeat(40_000)}">`,
+  ];
+  for (const html of pages) {
+    const started = performance.now();
+    parseLinkPreviewHtml(html, url);
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 250, `${html.slice(0, 20)}… took ${elapsed.toFixed(0)}ms`);
+  }
+});
+
+test('parses the same metadata as before from ordinary pages', () => {
+  process.env.LINK_PREVIEW_SIGNING_SECRET ??= 'test-link-preview-secret';
+  const html = `<!doctype html><html><head>
+    <TITLE data-x="1">Fallback &amp; <b>title</b></TITLE>
+    <meta name="description" content="First">
+    <meta name="description" content="Second">
+    <META PROPERTY="og:title" CONTENT="OG &lt;b&gt;title&lt;/b&gt;">
+    <meta property="og:site_name" content='Site'>
+    <metadata name="og:description" content="not a meta tag">
+    <link rel="stylesheet" href="/a.css"><link rel="icon" type="image/svg+xml" href="/i.svg">
+    <link rel="shortcut icon" href="/favicon.png">
+  </head></html>`;
+  const data = parseLinkPreviewHtml(html, new URL('https://www.example.com/post'));
+  assert.equal(data.title, 'OG title');
+  assert.equal(data.description, 'First');
+  assert.equal(data.siteName, 'Site');
+  assert.equal(data.hostname, 'example.com');
+  assert.match(data.iconUrl, /url=https%3A%2F%2Fwww\.example\.com%2Ffavicon\.png/);
+
+  const titleOnly = parseLinkPreviewHtml(
+    '<title>One</title><title>Two</title>',
+    new URL('https://example.com/'),
+  );
+  assert.equal(titleOnly.title, 'One');
+  const unclosed = parseLinkPreviewHtml('<title>Never closed', new URL('https://example.com/'));
+  assert.equal(unclosed.title, 'example.com');
+  assert.equal(cleanText('a <b>bold</b> < not a tag', 100), 'a bold < not a tag');
 });

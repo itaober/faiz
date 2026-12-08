@@ -186,15 +186,61 @@ const decodeHtmlEntities = (value: string) =>
     return Number.isFinite(number) ? String.fromCodePoint(number) : entity;
   });
 
+/*
+ * The page is whoever controls the link, so tags are found by scanning for the next `>`: a
+ * `/<meta\b[^>]*>/`-style pattern rescans the rest of the page from every `<` that never closes,
+ * which is quadratic — a hostile 256KB page held the event loop for over a minute.
+ */
+
+/** `value.replace(/<[^>]*>/g, ' ')` in linear time. */
+const stripTags = (value: string) => {
+  let text = '';
+  let from = 0;
+  for (let open = value.indexOf('<'); open !== -1; open = value.indexOf('<', from)) {
+    const close = value.indexOf('>', open);
+    if (close === -1) {
+      break;
+    }
+    text += `${value.slice(from, open)} `;
+    from = close + 1;
+  }
+  return text + value.slice(from);
+};
+
+/** `html.match(/<name\b[^>]*>/gi) ?? []` in linear time. */
+const findTags = (html: string, name: 'meta' | 'link') => {
+  const tags: string[] = [];
+  const opening = new RegExp(`<${name}\\b`, 'gi');
+  for (let match = opening.exec(html); match; match = opening.exec(html)) {
+    const close = html.indexOf('>', match.index);
+    if (close === -1) {
+      break;
+    }
+    tags.push(html.slice(match.index, close + 1));
+    opening.lastIndex = close + 1;
+  }
+  return tags;
+};
+
+/** `html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]` in linear time. */
+const findTitle = (html: string) => {
+  const opening = /<title\b/i.exec(html);
+  const start = opening ? html.indexOf('>', opening.index) + 1 : 0;
+  if (!start) {
+    return undefined;
+  }
+  const closing = /<\/title>/gi;
+  closing.lastIndex = start;
+  const end = closing.exec(html)?.index;
+  return end === undefined ? undefined : html.slice(start, end);
+};
+
 export const cleanText = (value: string | undefined, maxLength: number) => {
   if (!value) {
     return undefined;
   }
 
-  const text = decodeHtmlEntities(value)
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = stripTags(decodeHtmlEntities(value)).replace(/\s+/g, ' ').trim();
   if (!text) {
     return undefined;
   }
@@ -219,10 +265,12 @@ const parseAttributes = (tag: string) => {
 };
 
 const getIconUrl = (html: string, pageUrl: URL) => {
-  const links = (html.match(/<link\b[^>]*>/gi) ?? []).map(parseAttributes).filter(attributes => {
-    const rel = attributes.get('rel')?.toLowerCase().split(/\s+/) ?? [];
-    return rel.includes('icon') || rel.includes('apple-touch-icon');
-  });
+  const links = findTags(html, 'link')
+    .map(parseAttributes)
+    .filter(attributes => {
+      const rel = attributes.get('rel')?.toLowerCase().split(/\s+/) ?? [];
+      return rel.includes('icon') || rel.includes('apple-touch-icon');
+    });
   const href =
     links
       .find(attributes => {
@@ -249,7 +297,7 @@ const getIconUrl = (html: string, pageUrl: URL) => {
 
 export const parseHtmlMetadata = (html: string) => {
   const metadata = new Map<string, string>();
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of findTags(html, 'meta')) {
     const attributes = parseAttributes(tag);
     const key = (attributes.get('property') || attributes.get('name'))?.toLowerCase();
     const content = attributes.get('content');
@@ -261,9 +309,9 @@ export const parseHtmlMetadata = (html: string) => {
   return metadata;
 };
 
-const parseMetadata = (html: string, url: URL): LinkPreviewData => {
+export const parseLinkPreviewHtml = (html: string, url: URL): LinkPreviewData => {
   const metadata = parseHtmlMetadata(html);
-  const htmlTitle = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const htmlTitle = findTitle(html);
   const title =
     cleanText(metadata.get('og:title') || metadata.get('twitter:title') || htmlTitle, 140) ||
     url.hostname;
@@ -489,7 +537,7 @@ const fetchPreview = async (input: string) => {
     contentTypes: HTML_CONTENT_TYPES,
     truncate: true,
   });
-  return parseMetadata(response.body?.toString('utf8') ?? '', url);
+  return parseLinkPreviewHtml(response.body?.toString('utf8') ?? '', url);
 };
 
 const fetchIcon = async (input: string): Promise<LinkIconData> => {

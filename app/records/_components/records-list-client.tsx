@@ -4,12 +4,13 @@ import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 
 import MotionWrapper from '@/components/motion-wrapper';
+import { newestFirst } from '@/lib/created-time';
 import type { RecordItem as RecordDataItem, Records } from '@/lib/data/data';
 
 import { type Tab, tabList } from '../_constants';
 import RecordItem from './record-item';
+import { useRecordsInlineComposer } from './records-inline-composer-state';
 import { useRecordsTab } from './records-tab';
-import { useRecordsInlineComposer } from './use-records-inline-composer';
 
 // Edit-mode only: keeps the drawer and upload code out of the reader's bundle.
 const RecordsSidePanel = dynamic(() => import('./records-side-panel'), { ssr: false });
@@ -37,7 +38,8 @@ export function RecordsListClient({ records }: RecordsListClientProps) {
     }
     const currentRecordList = [
       ...(activeTab === 'all' ? Object.values(records).flat() : records[activeTab] || []),
-    ].sort((a, b) => dayjs(b.createdTime).diff(dayjs(a.createdTime)));
+    ];
+    currentRecordList.sort(newestFirst(currentRecordList));
 
     const groupedRecordsByYear = currentRecordList.reduce(
       (acc, record) => {
