@@ -6,6 +6,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
 import { closeHistory } from '@tiptap/pm/history';
+import { Selection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { AnimatePresence } from 'motion/react';
@@ -255,14 +256,16 @@ export default function TiptapEditor({
         const nodes = asGallery
           ? [{ type: 'imageGallery', attrs: { images } }]
           : images.map(attrs => ({ type: 'image', attrs }));
+        const $pos = editor.state.doc.resolve(pos);
+        const insertion =
+          $pos.parent.isTextblock && !$pos.parent.content.size ? $pos.before() : pos;
         editor
           .chain()
-          .focus()
           .command(({ tr }) => {
             closeHistory(tr);
             return true;
           })
-          .insertContentAt(pos, nodes)
+          .insertContentAt(insertion, nodes, { updateSelection: false })
           .run();
       };
       if (++pending.current === 1) onProcessingChange?.(true);
@@ -322,7 +325,6 @@ export default function TiptapEditor({
     contentType: 'markdown',
     editable: mode === 'wysiwyg' && !readOnly,
     immediatelyRender: false,
-    autofocus: autoFocus && mode === 'wysiwyg' ? 'end' : false,
     editorProps: {
       attributes: { class: 'tiptap focus:outline-none' },
       handleKeyDown: (_view, event) => isSaveShortcut(event),
@@ -377,7 +379,18 @@ export default function TiptapEditor({
 
   useEffect(() => {
     editorRef.current = editor;
-  }, [editor]);
+    if (
+      autoFocus &&
+      surfaceReady &&
+      editor?.isEditable &&
+      surfaceRef.current?.contains(editor.view.dom) &&
+      document.activeElement === document.body
+    ) {
+      const { view, state } = editor;
+      view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
+      view.focus();
+    }
+  }, [editor, autoFocus, surfaceReady]);
 
   // Previews outlive a save on purpose (swapping to the public URL would flash), so they go with the editor.
   useEffect(() => {
