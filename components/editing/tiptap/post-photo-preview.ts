@@ -43,6 +43,59 @@ export function thumbnailDestination(rects: DOMRect[], from: number, x: number, 
   return rects.length - 1;
 }
 
+export function thumbnailRowIntent(grab: Point, bounds: Pick<DOMRect, 'top' | 'bottom'>) {
+  let inRow = true;
+  let alongRow = false;
+  let anchor = grab;
+  return (point: Point) => {
+    if (!inRow) {
+      inRow = point.y >= bounds.top && point.y <= bounds.bottom;
+      anchor = point;
+      alongRow = false;
+      return inRow;
+    }
+    const dx = Math.abs(point.x - anchor.x);
+    const dy = Math.abs(point.y - anchor.y);
+    if (Math.max(dx, dy) >= 16) {
+      alongRow = dx >= 3 * dy;
+      anchor = point;
+    }
+    inRow = Math.abs(point.y - grab.y) < (alongRow ? 96 : 64);
+    return inRow;
+  };
+}
+
+export function thumbnailScroll(strip: HTMLElement) {
+  const viewport = strip.ownerDocument.defaultView ?? window;
+  let frame = 0;
+  let speed = 0;
+  let last = 0;
+  let fraction = 0;
+
+  function tick(now: number) {
+    const travel = fraction + (speed * Math.max(0, Math.min(50, now - last))) / 1000;
+    const pixels = Math.trunc(travel);
+    fraction = travel - pixels;
+    last = now;
+    strip.scrollLeft += pixels;
+    const atEnd =
+      speed < 0 ? strip.scrollLeft <= 0 : strip.scrollLeft >= strip.scrollWidth - strip.clientWidth;
+    frame = atEnd ? 0 : viewport.requestAnimationFrame(tick);
+  }
+
+  return (pixelsPerSecond: number) => {
+    if (Math.sign(speed) !== Math.sign(pixelsPerSecond)) fraction = 0;
+    speed = pixelsPerSecond;
+    if (!speed) {
+      viewport.cancelAnimationFrame(frame);
+      frame = 0;
+    } else if (!frame) {
+      last = viewport.performance.now();
+      frame = viewport.requestAnimationFrame(tick);
+    }
+  };
+}
+
 export function cssMilliseconds(time: string) {
   const value = time.trim();
   return Number.parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
@@ -145,6 +198,8 @@ export function photoPreview(
   );
   const strip = thumb?.parentElement;
   const thumbRect = thumb?.getBoundingClientRect();
+  const scrollStrip = strip && thumbnailScroll(strip);
+  const stripLeft = strip?.getBoundingClientRect().left ?? 0;
   const scrollLeft = strip?.scrollLeft ?? 0;
   const thumbRects = thumbs.map(item => item.rect);
   const index = thumb ? thumbs.findIndex(item => item.element === thumb) : undefined;
@@ -164,29 +219,36 @@ export function photoPreview(
   document.body.append(ghost);
   motion.restore(settling);
   let hint: HTMLElement | undefined;
-  let inRow = Boolean(thumb);
+  const staysInRow = thumbRect && thumbnailRowIntent(grab, thumbRect);
   let rowIndex = index;
-  let scrollFrame = 0;
   if (thumbRect) {
     ghost.style.setProperty('--thumb-width', `${thumbRect.width}px`);
     ghost.style.setProperty('--thumb-height', `${thumbRect.height}px`);
     view.dom.dataset.photoSorting = '';
   }
 
-  function locate(point: Point): PhotoTarget | null {
+  function thumbnailAt(point: Point) {
+    if (!strip || !thumbRect) return null;
+    const rect = strip.getBoundingClientRect();
+    const offset = rect.left - stripLeft - (strip.scrollLeft - scrollLeft);
+    const first = Math.max(rect.left, thumbRects[0].left + offset);
+    const last = Math.min(rect.right, thumbRects[thumbRects.length - 1].right + offset);
+    const left = Math.max(
+      first,
+      Math.min(last - thumbRect.width, point.x - grab.x + thumbRect.left),
+    );
+    const top = rect.top + (rect.height - thumbRect.height) / 2;
+    return { rect, left, top, slotCenter: left + thumbRect.width / 2 - offset };
+  }
+
+  function locate(point: Point, row = thumbnailAt(point)): PhotoTarget | null {
     // Compare against the original slots even while their contents slide into place.
     const current = view.dom.getBoundingClientRect();
     const x = point.x + origin.left - current.left;
     const y = point.y + origin.top - current.top;
-    if (index !== undefined && strip && thumbRect) {
-      // Re-enter through the thumbnails themselves, so crossing the release edge never flickers.
-      inRow = inRow ? Math.abs(y - grab.y) < 64 : y >= thumbRect.top && y <= thumbRect.bottom;
-      if (inRow) {
-        const center =
-          x - grab.x + thumbRect.left + thumbRect.width / 2 + strip.scrollLeft - scrollLeft;
-        rowIndex = thumbnailDestination(thumbRects, index, center, rowIndex);
-        return { kind: 'join', pos: block.pos, index: rowIndex };
-      }
+    if (index !== undefined && row && staysInRow?.({ x, y })) {
+      rowIndex = thumbnailDestination(thumbRects, index, row.slotCenter, rowIndex);
+      return { kind: 'join', pos: block.pos, index: rowIndex };
     }
     const over = blocks.find(item => item.rect.bottom >= y) ?? blocks[blocks.length - 1];
     const rect = over.frame?.rect ?? over.rect;
@@ -206,19 +268,22 @@ export function photoPreview(
   function offsetsFor(target: PhotoTarget | null) {
     if (target?.kind === 'join' && target.index !== undefined && index !== undefined)
       return reorderOffsets(thumbs, index, target.index, true);
-    const offsets = new Map<HTMLElement, string>();
-    if (target?.kind !== 'insert') return offsets;
-    if (!thumb) return reorderOffsets(blocks, from, blockIndexAt(target.pos), false);
-    // Extraction adds a new block while its source gallery keeps its place.
-    for (const item of blocks.slice(gapAt(target.pos))) offsets.set(item.element, '0px 14px');
-    return offsets;
+    if (!thumb && target?.kind === 'insert')
+      return reorderOffsets(blocks, from, blockIndexAt(target.pos), false);
+    return new Map<HTMLElement, string>();
   }
 
   function paint(target: PhotoTarget | null) {
-    view.dom.toggleAttribute(
-      'data-photo-drop-end',
-      Boolean(thumb && target?.kind === 'insert' && target.pos === doc.content.size),
-    );
+    if (thumb && target?.kind === 'insert') {
+      const gap = gapAt(target.pos);
+      const before = blocks[gap - 1]?.rect.bottom ?? origin.top;
+      const after = blocks[gap]?.rect.top ?? origin.bottom;
+      const y = Math.min(origin.height - 1, Math.round((before + after) / 2 - origin.top));
+      view.dom.style.setProperty('--photo-drop-y', `${y}px`);
+      view.dom.setAttribute('data-photo-drop', '');
+    } else {
+      view.dom.removeAttribute('data-photo-drop');
+    }
     const joining = target?.kind === 'join' && (target.index === undefined || index === undefined);
     const nextHint = joining
       ? blocks.find(item => item.pos === target.pos)?.frame?.element
@@ -246,38 +311,32 @@ export function photoPreview(
     source,
     locate,
     update(point: Point, overSurface: boolean) {
-      const target = overSurface ? locate(point) : null;
+      const row = overSurface ? thumbnailAt(point) : null;
+      const target = overSurface ? locate(point, row) : null;
       const sortingRow = target?.kind === 'join' && target.index !== undefined;
       ghost.toggleAttribute('data-photo-row', sortingRow);
       thumb?.toggleAttribute('data-photo-placeholder', sortingRow);
-      cancelAnimationFrame(scrollFrame);
-      if (sortingRow && strip && thumbRect) {
-        const rect = strip.getBoundingClientRect();
-        const left = Math.max(
-          rect.left,
-          Math.min(rect.right - thumbRect.width, point.x - grab.x + thumbRect.left),
-        );
-        const top = rect.top + (rect.height - thumbRect.height) / 2;
+      let speed = 0;
+      if (sortingRow && strip && row) {
+        const { rect, left, top } = row;
         ghost.style.translate = `${left}px ${top}px`;
         if (strip.scrollWidth > strip.clientWidth) {
           // The page stays still while the pointer is latched to this horizontal strip.
           const x = Math.max(rect.left, Math.min(point.x, rect.right));
-          const { direction, speed } = detectScrollIntent(
+          const intent = detectScrollIntent(
             strip,
             { x, y: rect.top + rect.height / 2 },
             undefined,
-            8,
+            480,
             { x: 0.15, y: 0 },
           );
-          if (direction.x)
-            scrollFrame = requestAnimationFrame(() => {
-              strip.scrollLeft += direction.x * Math.max(1, speed.x);
-            });
+          speed = intent.direction.x * intent.speed.x;
         }
       } else {
         const left = point.x + 84 < window.innerWidth ? point.x + 14 : point.x - 78;
         ghost.style.translate = `${left}px ${Math.max(4, Math.min(point.y + 12, window.innerHeight - 68))}px`;
       }
+      scrollStrip?.(speed);
       if (
         target?.kind !== lastTarget?.kind ||
         target?.pos !== lastTarget?.pos ||
@@ -295,7 +354,7 @@ export function photoPreview(
       const order = plan?.slots.map(item => item.element) ?? [];
       const affected =
         plan && order.slice(Math.min(plan.start, plan.end), Math.max(plan.start, plan.end) + 1);
-      cancelAnimationFrame(scrollFrame);
+      scrollStrip?.(0);
       const positions = motion.capture(affected ?? []);
       if (thumb?.hasAttribute('data-photo-placeholder')) {
         const held = positions.find(slot => slot.element === thumb);
@@ -305,7 +364,8 @@ export function photoPreview(
         thumb.removeAttribute('data-photo-placeholder');
       }
       delete view.dom.dataset.photoSorting;
-      view.dom.removeAttribute('data-photo-drop-end');
+      view.dom.removeAttribute('data-photo-drop');
+      view.dom.style.removeProperty('--photo-drop-y');
       if (hint) delete hint.dataset.photoJoin;
       delete dragged.dataset.photoLifted;
       ghost.remove();
