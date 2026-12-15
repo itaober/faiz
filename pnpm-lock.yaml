@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@jsquash/resize':
-        specifier: ^2.1.1
-        version: 2.1.1
+      '@dnd-kit/dom':
+        specifier: 0.5.4
+        version: 0.5.4
       '@jsquash/webp':
         specifier: ^1.5.0
         version: 1.5.0
@@ -86,6 +86,9 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+      heic-to:
+        specifier: 1.6.7
+        version: 1.6.7
       lucide-react:
         specifier: ^1.40.0
         version: 1.40.0(react@19.2.8)
@@ -324,6 +327,21 @@ packages:
     resolution: {integrity: sha512-/yCrWGCoA1SVKOks25EGadP9Pnj0oAIHGpl2wH2M2Y46dPM2ueb8wyCVOD7O3WCTkaJ0IkKvzhl1JY7+uCT2Dw==}
     engines: {node: '>=v18'}
 
+  '@dnd-kit/abstract@0.5.4':
+    resolution: {integrity: sha512-5lrYqX/AI86jI2xoSdWET2fmGNkOpS7h59fRNSE8QxL4r1b0dFHkDpvgOZSY1hz66haBJHr/2QClWcGhdy8euA==}
+
+  '@dnd-kit/collision@0.5.4':
+    resolution: {integrity: sha512-NTMdGhB80JYwqztebIOm1O6Yq1s2JPzK5dxFJDxh+A8Y4etgS4jFM5TUhW2m0bKCqwHdio6+143ngJ426fd++w==}
+
+  '@dnd-kit/dom@0.5.4':
+    resolution: {integrity: sha512-bfEh8xIj205oI3ZOvBw2/v4ufJOr77dFLI3GbDZ4ldJLPVefmxQnCy4jiNmzFJr6Q7rYy7eLdls5L6Aub6VKPg==}
+
+  '@dnd-kit/geometry@0.5.4':
+    resolution: {integrity: sha512-nGRKETydN5FdbgEDakMf0SpVf79bb5zECR/iLXd7D0D9kdJPs7rUe/XLqn6I8J1j3YneZkV2P9bhtQH6Ny+FZw==}
+
+  '@dnd-kit/state@0.5.4':
+    resolution: {integrity: sha512-nf8A6NnJIj1rYnnpkkGIeRL2bZrXUE7qmqavUIjJekw7W2f1xc1ikKzzwppDD4CtEyPP76Z4RxEq9QgGfFMliA==}
+
   '@emnapi/core@1.11.2':
     resolution: {integrity: sha512-TC8MkTuZUtcTSiFeuC0ksCh9QIJ5+F21MvZ4Wn4ORfYaFJ/0dsiudv5tVkejgwZlwQ39jL9WWDe2lz8x0WglOA==}
 
@@ -530,9 +548,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@jsquash/resize@2.1.1':
-    resolution: {integrity: sha512-0R5UL1ZLHUT+carjVikcE1QfA+kfNQ2YamYyGVRmhfh4zttU5EY3bQBGxPIPtY2xIAw1P4Kgyxm2xrceRw1r2w==}
 
   '@jsquash/webp@1.5.0':
     resolution: {integrity: sha512-KggLoj2MnRSfIqTeKe1EmbljTX2vuV7mh79k89PCL1pyqiDULcPM1L47twxXt0hkb68F70bXiL31MxsuoZtKFw==}
@@ -957,6 +972,9 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@preact/signals-core@1.15.0':
+    resolution: {integrity: sha512-iYhZ8rLdxFjzrBhQol4fKeSgYUJzjVEqeYeIJdT6EbcFSOpbMtA6org/SdJ2mBxVqvRJVdRD67SH+kKGpNTlMg==}
 
   '@radix-ui/primitive@1.1.7':
     resolution: {integrity: sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q==}
@@ -1966,6 +1984,9 @@ packages:
 
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
+
+  heic-to@1.6.7:
+    resolution: {integrity: sha512-GCPYNl86u6eZ7mr2aa+uQB+PrQOVKSBYfH8esovr8kh2c6EYQSDYIJ6uhXSmM2hPC8PdBVJ/Trn0jnfM9H9gvg==}
 
   import-fresh@3.3.1:
     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
@@ -3075,6 +3096,36 @@ snapshots:
       '@types/conventional-commits-parser': 5.0.2
       chalk: 5.6.2
 
+  '@dnd-kit/abstract@0.5.4':
+    dependencies:
+      '@dnd-kit/geometry': 0.5.4
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.8.1
+
+  '@dnd-kit/collision@0.5.4':
+    dependencies:
+      '@dnd-kit/abstract': 0.5.4
+      '@dnd-kit/geometry': 0.5.4
+      tslib: 2.8.1
+
+  '@dnd-kit/dom@0.5.4':
+    dependencies:
+      '@dnd-kit/abstract': 0.5.4
+      '@dnd-kit/collision': 0.5.4
+      '@dnd-kit/geometry': 0.5.4
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.8.1
+
+  '@dnd-kit/geometry@0.5.4':
+    dependencies:
+      '@dnd-kit/state': 0.5.4
+      tslib: 2.8.1
+
+  '@dnd-kit/state@0.5.4':
+    dependencies:
+      '@preact/signals-core': 1.15.0
+      tslib: 2.8.1
+
   '@emnapi/core@1.11.2':
     dependencies:
       '@emnapi/wasi-threads': 1.2.2
@@ -3239,8 +3290,6 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@jsquash/resize@2.1.1': {}
 
   '@jsquash/webp@1.5.0':
     dependencies:
@@ -3491,6 +3540,8 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.81.0':
     optional: true
+
+  '@preact/signals-core@1.15.0': {}
 
   '@radix-ui/primitive@1.1.7': {}
 
@@ -4372,6 +4423,8 @@ snapshots:
   hast-util-whitespace@3.0.0:
     dependencies:
       '@types/hast': 3.0.5
+
+  heic-to@1.6.7: {}
 
   import-fresh@3.3.1:
     dependencies:

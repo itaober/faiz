@@ -1,18 +1,11 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 
+import { postGalleryConfig } from '@/lib/post-image-extensions';
+import { readPhotoList } from '@/lib/post-images';
 import { formatMarkdownGallery, type MdxImageGalleryItem } from '@/lib/utils/editor-image';
 
 import { ImageGalleryNodeView } from './image-gallery-node-view';
-
-declare module '@tiptap/core' {
-  interface Commands<ReturnType> {
-    imageGallery: {
-      /** Insert a gallery of two or more images at the current selection. */
-      setImageGallery: (images: MdxImageGalleryItem[]) => ReturnType;
-    };
-  }
-}
 
 export const parseGalleryImages = (value: unknown): MdxImageGalleryItem[] => {
   if (typeof value === 'string') {
@@ -22,27 +15,9 @@ export const parseGalleryImages = (value: unknown): MdxImageGalleryItem[] => {
       return [];
     }
   }
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .map((item): MdxImageGalleryItem | null => {
-      const src = item && typeof item.src === 'string' ? item.src : '';
-      if (!src) {
-        return null;
-      }
-      const alt = item && typeof item.alt === 'string' ? item.alt : '';
-      return { src, alt };
-    })
-    .filter((item): item is MdxImageGalleryItem => item !== null);
+  return readPhotoList(value) ?? [];
 };
 
-/**
- * A multi-image gallery as a single atom block. The serialised markdown stays a
- * run of consecutive `![alt](src)` images, so it round-trips through the same
- * pipeline that groups them back into `<ImageGallery>` on save and re-merges
- * them into this node on load (see `groupAdjacentImages`).
- */
 export const ImageGallery = Node.create({
   name: 'imageGallery',
   group: 'block',
@@ -81,19 +56,9 @@ export const ImageGallery = Node.create({
     });
   },
 
-  addCommands() {
-    return {
-      setImageGallery:
-        images =>
-        ({ commands }) =>
-          commands.insertContent({
-            type: this.name,
-            attrs: { images: parseGalleryImages(images) },
-          }),
-    };
-  },
-
   renderMarkdown(node) {
     return formatMarkdownGallery(parseGalleryImages(node.attrs?.images));
   },
 });
+
+export const PostImageGallery = ImageGallery.extend({ ...postGalleryConfig, draggable: false });

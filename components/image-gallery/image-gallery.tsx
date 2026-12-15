@@ -6,6 +6,7 @@ import { type CSSProperties, useRef, useState } from 'react';
 import { Preview, PreviewImage, PreviewPortal, PreviewTrigger } from '@/components/preview';
 import { isTransformableSrc } from '@/lib/assets';
 import { cn } from '@/lib/utils';
+import { photoKeys } from '@/lib/utils/editor-image';
 
 import ImageStrip, { type ImageStripHandle } from './image-strip.tsx';
 import {
@@ -40,6 +41,7 @@ export default function ImageGallery({ items, layout, eager }: ImageGalleryProps
     return null;
   }
 
+  const sourceKeys = photoKeys(items);
   const current = items[Math.min(index, count - 1)];
 
   const show = (target: number) => {
@@ -87,6 +89,7 @@ export default function ImageGallery({ items, layout, eager }: ImageGalleryProps
           <ImageStrip
             ref={stripRef}
             items={items}
+            sourceKeys={sourceKeys}
             center={config.center}
             renderImage={renderImage}
             onOpen={setIndex}
@@ -96,6 +99,7 @@ export default function ImageGallery({ items, layout, eager }: ImageGalleryProps
             <PreviewTrigger
               as="span"
               previewSrc={current.src}
+              sourceKey={sourceKeys[0]}
               ariaLabel={`Open ${current.alt}`}
               className={cn(
                 'block rounded-md md:rounded-lg',
@@ -129,7 +133,7 @@ export default function ImageGallery({ items, layout, eager }: ImageGalleryProps
         slides={items.map((item, itemIndex) => {
           const ratio = getRatio(item);
           return {
-            src: item.src,
+            sourceKey: sourceKeys[itemIndex],
             aspectRatio: ratio,
             media: (
               <PreviewImage

@@ -39,13 +39,14 @@ export default function PageMdxEditorSurface({
   const [mode, setMode] = useState<EditViewMode>(() =>
     isMobileViewport() ? 'wysiwyg' : 'preview',
   );
-  const { settingsOpen, setSettingsOpen, isSubmitting, submit } = useContentEditor();
+  const { activity, settingsOpen, setSettingsOpen, isSubmitting, submit, updateProcessing } =
+    useContentEditor();
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftContent, setDraftContent] = useState(() => mdxToEditorMarkdown(initialContent));
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
   const context = page === 'about' ? 'About' : 'Lines';
-  const isSaveDisabled = isSubmitting || !draftTitle.trim();
+  const isSaveDisabled = activity.busy || !draftTitle.trim();
   const readOnlyTitle = mode === 'preview';
 
   const handleSubmit = () => {
@@ -80,6 +81,7 @@ export default function PageMdxEditorSurface({
     onSignIn: () => setSettingsOpen(true),
     mode,
     onModeChange: setMode,
+    activity,
     onExit: () => setEditMode(false),
     onSave: handleSubmit,
     saveDisabled: isSaveDisabled,
@@ -116,6 +118,8 @@ export default function PageMdxEditorSurface({
         placeholder="Type / for blocks…"
         editorClassName="site-prose-editor-content"
         minHeightClassName="min-h-0"
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         onImagesStaged={images =>
           setStagedImages(previous => mergeByKey(previous, images, image => image))
         }

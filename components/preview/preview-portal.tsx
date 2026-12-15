@@ -31,8 +31,8 @@ import { useRowPaging } from './use-row-paging.ts';
 
 /** One picture of a row the preview pages through. */
 export interface IPreviewSlide {
-  /** What its trigger previews (`previewSrc`): names the slide and the thumbnail it flies home to. */
-  src: string;
+  /** Identifies the thumbnail this slide returns to when closed. */
+  sourceKey: string;
   aspectRatio?: number;
   media: React.ReactNode;
   footer?: React.ReactNode;
@@ -123,10 +123,12 @@ export const PreviewPortal = ({
     mediaAspectRatio,
     setActiveSourceImage,
   } = usePreview();
-  const row = slides ?? [{ src: '', aspectRatio: targetAspectRatio, media: children, footer }];
+  const row = slides ?? [
+    { sourceKey: '', aspectRatio: targetAspectRatio, media: children, footer },
+  ];
   const count = row.length;
   const shown = Math.min(Math.max(index, 0), count - 1);
-  const shownSrc = row[shown].src;
+
   const widths = row.map(slide => getSlideWidth(slide.aspectRatio ?? mediaAspectRatio));
   const anchorAspectRatio = row[shown].aspectRatio ?? mediaAspectRatio;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -151,7 +153,7 @@ export const PreviewPortal = ({
   const { trackRef, zoomed, page, getRowMotion, holdRow, panHandlers } = useRowPaging({
     shown,
     count,
-    shownSrc,
+    sourceKey: row[shown].sourceKey,
     active: pannable,
     onIndexChange,
     dialogRef,
@@ -595,7 +597,7 @@ export const PreviewPortal = ({
                   const isDrawn = phase === 'open' && Math.abs(slideIndex - shown) <= 1;
                   return (
                     <div
-                      key={slide.src}
+                      key={slide.sourceKey}
                       aria-hidden={isShown ? undefined : true}
                       className={cn(
                         'relative shrink-0',

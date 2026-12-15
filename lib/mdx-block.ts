@@ -3,6 +3,7 @@ import { MarkdownManager } from '@tiptap/markdown';
 
 import { matchLinkCardMarkup } from './link-card.ts';
 import { isReadableMdxBlock, readMdxBlock } from './mdx-editing.ts';
+import { postImageBlock } from './post-images.ts';
 
 // Text the editor writes is literal, but MDX reads a bare `{` or `}` as an expression and the
 // page then fails to compile, so text escapes them (`\{` renders `{`). tiptap has no hook for
@@ -128,3 +129,13 @@ export const MdxBlockBase = Node.create({
     return separateInListItem(String(node.attrs?.source ?? ''), context);
   },
 });
+
+export const parsePostBlock: NonNullable<typeof MdxBlockBase.config.parseMarkdown> = (
+  token,
+  helpers,
+) => {
+  const photo = postImageBlock(token.name, token.source);
+  return photo
+    ? helpers.createNode(photo.type, photo.attrs)
+    : helpers.createNode('mdxBlock', { name: token.name, source: token.source });
+};

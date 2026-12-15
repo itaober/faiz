@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Node } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -8,23 +9,22 @@ import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 import { serialize } from 'next-mdx-remote/serialize';
 
-import { MdxBlockBase, mdxBlockLabel, separateInListItem } from '../lib/mdx-block.ts';
 import {
-  loadAcorn,
+  MdxBlockBase,
+  mdxBlockLabel,
+  parsePostBlock,
+  separateInListItem,
+} from '../lib/mdx-block.ts';
+import {
   markdownTodoListsToMdx,
   mdxToEditorMarkdown,
   readEditedBlock,
   readMdxPreview,
-  transformOutsideMdxBlocks,
 } from '../lib/mdx-editing.ts';
+import { postGalleryConfig, postImageConfig } from '../lib/post-image-extensions.ts';
+import { galleryMarkup, mdxImagesToMarkdown, preparePhotoMarkup } from '../lib/post-images.ts';
 import { assertCompilableMdx } from '../lib/server/mdx-validate.ts';
-import {
-  formatMarkdownGallery,
-  formatMarkdownImage,
-  groupConsecutiveMdxImages,
-  mdxImagesToMarkdown,
-  normalizeEditorImageMarkup,
-} from '../lib/utils/editor-image.ts';
+import { formatMarkdownImage } from '../lib/utils/editor-image.ts';
 
 // The editor's markdown setup without a DOM: the extensions of components/editing/tiptap-editor.tsx
 // that read or write markdown, StagedImage reduced to its markdown override.
@@ -48,20 +48,34 @@ const manager = new MarkdownManager({
   ],
 });
 
-// Load: the surface's draft (page/post), then the editor's image step. Save: the surface's
-// conversion (posts also group images), then the server's image normalisation.
-const load = mdx =>
-  manager.parse(transformOutsideMdxBlocks(mdxToEditorMarkdown(mdx), mdxImagesToMarkdown));
-const server = content =>
-  `${transformOutsideMdxBlocks(content, normalizeEditorImageMarkup).trimEnd()}\n`;
+const postManager = new MarkdownManager({
+  extensions: [
+    StarterKit,
+    Image.extend(postImageConfig),
+    Node.create({
+      name: 'imageGallery',
+      group: 'block',
+      atom: true,
+      addAttributes: () => ({ images: { default: [] } }),
+      ...postGalleryConfig,
+    }),
+    MdxBlockBase.extend({ parseMarkdown: parsePostBlock }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+  ],
+});
+const load = mdx => manager.parse(mdxImagesToMarkdown(mdxToEditorMarkdown(mdx)));
+const server = content => `${preparePhotoMarkup(content, 'preserve').trimEnd()}\n`;
 const savePage = markdown => server(markdownTodoListsToMdx(markdown));
-const savePost = markdown =>
-  server(
-    transformOutsideMdxBlocks(markdownTodoListsToMdx(markdown), segment =>
-      groupConsecutiveMdxImages(normalizeEditorImageMarkup(segment)),
-    ),
-  );
-const cycle = (mdx, save) => save(manager.serialize(load(mdx)));
+const savePost = markdown => server(markdownTodoListsToMdx(preparePhotoMarkup(markdown, 'edit')));
+const cycle = (mdx, save) =>
+  save === savePost
+    ? save(
+        postManager.serialize(
+          postManager.parse(mdxToEditorMarkdown(preparePhotoMarkup(mdx, 'legacy'))),
+        ),
+      )
+    : save(manager.serialize(load(mdx)));
 
 const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const blocks = doc => doc.content.filter(node => node.type === 'mdxBlock');
@@ -133,8 +147,6 @@ test('a registered component with literal props previews with those props, read 
     '<ParticleImage src={`a.png`} />',
     "<ParticleImage src={'a.png'} />",
     '<ParticleImage spacing={2 + 2} />',
-    // The brace reader can't take this string; a chip, as the box needs acorn for it too.
-    '<ParticleImage title={"x } y"} />',
     '<ParticleImage spacing={null} />',
     '<ParticleImage data={[1]} />',
     '<ParticleImage data={{ a: 1 }} />',
@@ -179,7 +191,7 @@ test('an image or a component under a bullet stays in the item across saves', ()
   const post = '- item\n\n  <Image src="a.webp" alt="A" />\n\n- next\n\n  <Tweet id="1" />\n';
   const once = cycle(post, savePost);
   assert.equal(cycle(once, savePost), once);
-  assert.match(once, /\n {2}<Image src="a.webp" alt="A" \/>\n/);
+  assert.match(once, /\n {2}<Image src="a.webp" alt="A" standalone \/>\n/);
   assert.match(once, /\n {2}<Tweet id="1" \/>\n/);
 });
 
@@ -429,27 +441,45 @@ test('a todo label never holds an image: `!` before a link is text, `![a](b)` st
   }
 });
 
-test('the code box reads a brace inside a string with acorn, and still refuses broken drafts', async () => {
+test('a single component wrapping text accepts edits but cannot turn into a broken or mixed block', () => {
+  const single = '<Columns>Original</Columns>';
+  const multiline = '<Columns>\nUpdated\n</Columns>';
+  for (const original of [single, multiline]) {
+    assert.equal(readEditedBlock(single, original)?.source, single);
+    assert.equal(readEditedBlock(multiline, original)?.source, multiline);
+    for (const draft of [
+      '<Columns className={',
+      '<Columns value={1 +}>Broken</Columns>',
+      `${single}${single}`,
+      `${single} and more`,
+    ]) {
+      assert.equal(readEditedBlock(draft, original), null, draft);
+    }
+  }
+});
+
+test('preview and editing agree on quoted braces and reject invalid expressions', async () => {
   const original = '<Tweet id="1" />';
-  const acorn = await loadAcorn();
   const draft = '<Tweet id="1" caption={"a } b"} />';
-  assert.equal(readEditedBlock(draft, original), null);
-  assert.deepEqual(readEditedBlock(draft, original, acorn), {
+  assert.deepEqual(readEditedBlock(draft, original), {
     name: 'Tweet',
     source: draft,
     raw: draft,
   });
-  for (const broken of ['<Tweet id="1"', '<Tweet id="1" />\n\n<Tweet id="2" />']) {
+  assert.deepEqual(readMdxPreview(draft, new Map([['Tweet', 'tweet']]))?.props, {
+    id: '1',
+    caption: 'a } b',
+  });
+  for (const broken of [
+    '<Tweet id="1"',
+    '<Tweet id={1 +} />',
+    '<Tweet id="1" />\n\n<Tweet id="2" />',
+  ]) {
     assert.equal(readEditedBlock(broken, original), null, broken);
-    assert.equal(readEditedBlock(broken, original, acorn), null, broken);
-    // An original only acorn reads is still a component, not one kept as written.
     assert.equal(readEditedBlock(broken, draft), null, broken);
-    assert.equal(readEditedBlock(broken, draft, acorn), null, broken);
   }
-  // One kept as written may stay so, once acorn confirms the original isn't readable either.
   const kept = '<Badge>\nunclosed';
-  assert.equal(readEditedBlock('<Badge>\nstill open', kept), null);
-  assert.equal(readEditedBlock('<Badge>\nstill open', kept, acorn)?.source, '<Badge>\nstill open');
+  assert.equal(readEditedBlock('<Badge>\nstill open', kept)?.source, '<Badge>\nstill open');
   assert.match(await shown(`${draft}\n`), /caption="a \} b"/);
 });
 
@@ -558,17 +588,29 @@ test('a pasted image or gallery alt cannot open a JSX line in the saved MDX', as
   const alt = 'x]\n<Evil onClick={x}';
   const doc = { type: 'doc', content: [{ type: 'image', attrs: { src: 'a b).webp', alt } }] };
   const page = savePage(manager.serialize(doc));
-  assert.equal(page, '<Image src="a%20b%29.webp" alt="x] <Evil onClick={x}" />\n');
+  assert.equal(page, '<Image src="a%20b%29.webp" alt="x] &lt;Evil onClick={x}" />\n');
   const gallery = savePost(
-    formatMarkdownGallery([
+    galleryMarkup([
       { src: 'a.webp', alt },
       { src: 'b.webp', alt: 'B' },
     ]),
   );
-  assert.equal(
-    gallery,
-    '<ImageGallery images={[{"src":"a.webp","alt":"x] <Evil onClick={x}"},{"src":"b.webp","alt":"B"}]} />\n',
-  );
+  const [node] = postManager.parse(gallery).content;
+  assert.equal(node.type, 'imageGallery');
+  assert.equal(node.attrs.images[0].alt, alt);
   await assertCompilableMdx(page);
   await assertCompilableMdx(gallery);
+});
+
+test('opening an article with braces in other JSX still exposes the photos between them', () => {
+  const before = '<Comp caption={"{"} />';
+  const after = '<Comp caption={"}"} />';
+  const source = [before, '![one](a.webp)', '![two](b.webp)', after].join('\n\n');
+  const editable = preparePhotoMarkup(source, 'legacy');
+  const doc = postManager.parse(mdxToEditorMarkdown(editable));
+  assert.deepEqual(
+    doc.content.map(node => node.type),
+    ['mdxBlock', 'imageGallery', 'mdxBlock'],
+  );
+  assert.equal(savePost(postManager.serialize(doc)).trim(), editable);
 });

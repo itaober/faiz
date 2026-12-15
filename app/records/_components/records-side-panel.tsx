@@ -17,7 +17,7 @@ import {
   deleteRecordAction,
   updateRecordAction,
 } from '@/lib/actions/edit-record';
-import { SUPPORTED_IMAGE_TYPES } from '@/lib/constants/image';
+import { IMAGE_FILE_ACCEPT, isHeifImage } from '@/lib/constants/image';
 import type { RecordItem } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
 import { unwrapActionResult } from '@/lib/types/action-result';
@@ -71,6 +71,7 @@ export default function RecordsSidePanel({
   const {
     coverPreviewSrc,
     hasCover,
+    isProcessingCover,
     pendingFile,
     stageCoverFile,
     clearPendingCover,
@@ -91,7 +92,8 @@ export default function RecordsSidePanel({
   // is editable (the Image name field) for awkward titles. Sanitised here, so a name
   // with no usable characters still maps to the same key on the client and server.
   const coverImageName = sanitizeImageSegment(coverName ?? title) || 'cover';
-  const isSaveDisabled = isSubmitting || !title.trim() || !link.trim() || !hasCover;
+  const isSaveDisabled =
+    isSubmitting || isProcessingCover || !title.trim() || !link.trim() || !hasCover;
   const ratingStars = Math.round((Number(rating) || 0) / 2);
 
   const openDatePicker = () => {
@@ -224,8 +226,8 @@ export default function RecordsSidePanel({
               onDrop={event => {
                 event.preventDefault();
                 setIsDragging(false);
-                const file = Array.from(event.dataTransfer.files).find(item =>
-                  item.type.startsWith('image/'),
+                const file = Array.from(event.dataTransfer.files).find(
+                  item => item.type.startsWith('image/') || isHeifImage(item),
                 );
                 if (file) {
                   stageCoverFile(file);
@@ -400,7 +402,7 @@ export default function RecordsSidePanel({
           <input
             ref={coverInputRef}
             type="file"
-            accept={SUPPORTED_IMAGE_TYPES.join(',')}
+            accept={IMAGE_FILE_ACCEPT}
             className="hidden"
             aria-label="Record cover file"
             onChange={event => {

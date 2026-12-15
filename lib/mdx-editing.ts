@@ -4,6 +4,8 @@ import { mdxJsxFromMarkdown } from 'mdast-util-mdx-jsx';
 import { mdxExpression } from 'micromark-extension-mdx-expression';
 import { mdxJsx } from 'micromark-extension-mdx-jsx';
 
+import { expressionParser } from './mdx-expression-parser.cjs';
+
 const todoListPattern = /<TodoList\b[\s\S]*?items=\{\[([\s\S]*?)\]\}\s*\/>/g;
 // Standalone <CheckboxRoot>…<CheckboxLabel>…</CheckboxLabel>…</CheckboxRoot>, with
 // any leading indent (so a checkbox nested under a bullet lifts to a top-level item).
@@ -99,8 +101,7 @@ const jsString = (text: string) => JSON.stringify(text).replace(/(?<=!)\[/g, esc
 
 // Text as JSX children: plain text as is, so stored labels keep their form; text JSX would
 // read as a tag, an expression or an entity as a string, so it stays literal, and so does text
-// with a quote, which the todo list reader would take for the start of a string. Its braces are
-// escaped too: the editor's parser matches `{…}` by braces (no acorn).
+// with a quote, which the todo list reader would take for the start of a string.
 const jsxText = (text: string) =>
   /[{}<>&'"`]|!\[/.test(text) ? `{${jsString(text).replace(/[{}]/g, escapeChar)}}` : text;
 
@@ -372,22 +373,15 @@ export const markdownTodoListsToMdx = (value: string) =>
   );
 
 /**
- * Parses MDX as the site's compiler reads it, minus evaluating expressions (no acorn, which
- * would add about 40KB gzip to the editor): `{…}` is matched by braces, unless `acorn` (from
- * {@link loadAcorn}) is given. Throws on invalid MDX, with the failing line on the error.
+ * Parses MDX without evaluating expressions. Structural reads tolerate invalid JavaScript
+ * when recovering legacy markup or locating an unclosed tag.
  */
-export const parseMdx = (source: string, acorn?: Acorn) =>
-  fromMarkdown(source, {
+export const parseMdx = (source: string, mode: 'full' | 'structure' = 'full') => {
+  const acorn = mode === 'full' ? expressionParser : undefined;
+  return fromMarkdown(source, {
     extensions: [mdxJsx({ acorn, addResult: false }), mdxExpression({ acorn, addResult: false })],
     mdastExtensions: [mdxJsxFromMarkdown(), mdxExpressionFromMarkdown()],
   });
-
-export type Acorn = NonNullable<Parameters<typeof mdxExpression>[0]>['acorn'];
-
-/** acorn with JSX, as the site's compiler reads expressions; loaded only when asked for. */
-export const loadAcorn = async (): Promise<Acorn> => {
-  const [{ Parser }, { default: jsx }] = await Promise.all([import('acorn'), import('acorn-jsx')]);
-  return Parser.extend(jsx());
 };
 
 type MdxNode = ReturnType<typeof parseMdx>['children'][number];
@@ -413,11 +407,11 @@ export const mdxErrorLine = (error: unknown) => {
  * failing line and everything after it, so a mistake further down doesn't hide a valid block
  * above it. Null when the first line itself is the problem.
  */
-const parseLeading = (source: string, acorn?: Acorn) => {
+const parseLeading = (source: string) => {
   let end = source.length;
   for (;;) {
     try {
-      return parseMdx(source.slice(0, end), acorn);
+      return parseMdx(source.slice(0, end));
     } catch (error) {
       const line = mdxErrorLine(error);
       if (!line || line <= 1) return null;
@@ -438,15 +432,15 @@ const FIRST_WINDOW = 1024;
  * quadratic in its components. Parses a window cut after a blank line instead, doubling it until
  * the first node ends inside: what decides where that node ends is then all in the window.
  */
-const parseFirstNode = (source: string, acorn?: Acorn) => {
+const parseFirstNode = (source: string) => {
   for (let size = FIRST_WINDOW; ; size *= 2) {
     const blankLine = source.indexOf('\n\n', size);
     if (blankLine < 0) {
-      return parseLeading(source, acorn);
+      return parseLeading(source);
     }
     const cut = blankLine + 2;
     try {
-      const tree = parseMdx(source.slice(0, cut), acorn);
+      const tree = parseMdx(source.slice(0, cut));
       const end = tree.children[0]?.position?.end.offset;
       if (end !== undefined && end < cut - 1) {
         return tree;
@@ -503,12 +497,12 @@ const inlineMdxIn = (node: MdxNode): MdxNode | undefined => {
  * itself; `raw` also covers the indent and the rest of its last line, for the markdown
  * tokenizer to consume.
  */
-export const readMdxBlock = (source: string, acorn?: Acorn): MdxBlock | null => {
+export const readMdxBlock = (source: string): MdxBlock | null => {
   const start = source.match(/^ {0,3}/)?.[0].length ?? 0;
   const opensWithMdx = /^(?:<[A-Za-z]|\{)/.test(source.slice(start));
   let tree: ReturnType<typeof parseMdx> | null;
   if (opensWithMdx) {
-    tree = parseFirstNode(source, acorn);
+    tree = parseFirstNode(source);
   } else {
     // Text holding JSX or an expression. A paragraph or heading never spans a blank line; a
     // loose ordered list does, while the line after it is indented or opens another item.
@@ -520,7 +514,7 @@ export const readMdxBlock = (source: string, acorn?: Acorn): MdxBlock | null => 
     const text = blankLine < 0 ? source : source.slice(0, blankLine);
     if (!/<[A-Za-z]|\{/.test(text)) return null;
     try {
-      tree = parseMdx(text, acorn);
+      tree = parseMdx(text);
     } catch {
       return null;
     }
@@ -541,13 +535,16 @@ export const readMdxBlock = (source: string, acorn?: Acorn): MdxBlock | null => 
 };
 
 /** Whether `source` is exactly one JSX element or expression the parser reads. */
-export const isReadableMdxBlock = (source: string, acorn?: Acorn) => {
+export const isReadableMdxBlock = (source: string) => {
   try {
-    const { children } = parseMdx(source, acorn);
-    const [node] = children;
+    const { children } = parseMdx(source);
+    if (children.length !== 1) return false;
+    const [root] = children;
+    const node = root.type === 'paragraph' && root.children.length === 1 ? root.children[0] : root;
     return (
-      children.length === 1 &&
-      (node.type === 'mdxJsxFlowElement' || node.type === 'mdxFlowExpression') &&
+      (node.type === 'mdxJsxFlowElement' ||
+        node.type === 'mdxJsxTextElement' ||
+        node.type === 'mdxFlowExpression') &&
       node.position?.start.offset === 0 &&
       node.position.end.offset === source.length
     );
@@ -599,17 +596,11 @@ export const readMdxPreview = <T>(source: string, registry: ReadonlyMap<string, 
   return { component, props };
 };
 
-/**
- * The block an edited source stands for, or null: still exactly one block, and one the parser
- * reads unless the original was kept as written. Read by braces unless `acorn` is given; the
- * editor retries with it when that fails, since only acorn reads a brace inside a string
- * (`caption={"a } b"}`), and only acorn can tell an original kept as written from one of those.
- */
-export const readEditedBlock = (draft: string, original: string, acorn?: Acorn) => {
-  const block = readMdxBlock(draft, acorn);
+/** Only a block that was already kept verbatim may remain unreadable after editing. */
+export const readEditedBlock = (draft: string, original: string) => {
+  const block = readMdxBlock(draft);
   if (block?.source !== draft) return null;
-  if (isReadableMdxBlock(draft, acorn)) return block;
-  return acorn && !isReadableMdxBlock(original, acorn) ? block : null;
+  return isReadableMdxBlock(draft) || !isReadableMdxBlock(original) ? block : null;
 };
 
 // Components the transforms above turn into markdown on load and back on save.

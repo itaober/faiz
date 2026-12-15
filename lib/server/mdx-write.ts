@@ -1,9 +1,8 @@
 import matter from 'gray-matter';
 
-import { transformOutsideMdxBlocks } from '@/lib/mdx-editing';
+import { preparePhotoMarkup } from '@/lib/post-images';
 import { assertCompilableMdx } from '@/lib/server/mdx-validate';
 import { writeContent } from '@/lib/storage/r2';
-import { normalizeEditorImageMarkup } from '@/lib/utils/editor-image';
 
 /** Trimmed string, or '' when the value is missing / blank. */
 export const normalizeOptionalString = (value: unknown) =>
@@ -43,7 +42,7 @@ export const writeMdx = async (
   content: string,
   revision: string | null,
 ) => {
-  const body = `${transformOutsideMdxBlocks(content, normalizeEditorImageMarkup).trimEnd()}\n`;
+  const body = `${preparePhotoMarkup(content, 'preserve').trimEnd()}\n`;
   await assertCompilableMdx(body);
   const file = matter.stringify(body, stripUndefinedValues(data) as Record<string, unknown>);
   return writeContent(key, file, revision, 'text/markdown; charset=utf-8');

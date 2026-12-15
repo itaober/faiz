@@ -22,19 +22,11 @@ import {
 } from '@/lib/actions/edit-post';
 import type { PostMeta } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
-import {
-  markdownTodoListsToMdx,
-  mdxToEditorMarkdown,
-  transformOutsideMdxBlocks,
-} from '@/lib/mdx-editing';
+import { markdownTodoListsToMdx, mdxToEditorMarkdown } from '@/lib/mdx-editing';
+import { preparePhotoMarkup } from '@/lib/post-images';
 import { unwrapActionResult } from '@/lib/types/action-result';
 import { cn } from '@/lib/utils';
-import {
-  groupConsecutiveMdxImages,
-  mergeByKey,
-  normalizeEditorImageMarkup,
-  type StagedEditorImage,
-} from '@/lib/utils/editor-image';
+import { mergeByKey, type StagedEditorImage } from '@/lib/utils/editor-image';
 
 interface IPostEditorSurfaceProps {
   post?: PostMeta;
@@ -82,7 +74,9 @@ export default function PostEditorSurface({
     setSettingsOpen,
     confirmOpen,
     setConfirmOpen,
+    activity,
     isSubmitting,
+    updateProcessing,
     isDeleting,
     submit,
     remove,
@@ -92,14 +86,16 @@ export default function PostEditorSurface({
   const [pinned, setPinned] = useState(Boolean(post?.pinned));
   const [createdDate, setCreatedDate] = useState(formatPostDateInput(post?.createdTime));
   // Checkboxes (<TodoList>/<CheckboxRoot>) edit as markdown task lists, like pages.
-  const [content, setContent] = useState(() => mdxToEditorMarkdown(initialContent ?? ''));
+  const [content, setContent] = useState(() =>
+    mdxToEditorMarkdown(preparePhotoMarkup(initialContent ?? '', 'legacy')),
+  );
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
   const postDateInputRef = useRef<HTMLInputElement>(null);
 
   const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
   const uploadEntityId = slug;
-  const isSaveDisabled = isSubmitting || !title.trim() || !content.trim();
+  const isSaveDisabled = activity.busy || !title.trim() || !content.trim();
   const isPreview = mode === 'preview';
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
@@ -119,12 +115,7 @@ export default function PostEditorSurface({
   };
 
   const handleSubmit = () => {
-    // Convert task lists back to MDX (<TodoList>) before saving; the server still
-    // normalises images (![](…) → <Image>). Consecutive post images are grouped
-    // into an ImageGallery for read mode, then expanded back to images when edited.
-    const mdxContent = transformOutsideMdxBlocks(markdownTodoListsToMdx(content), segment =>
-      groupConsecutiveMdxImages(normalizeEditorImageMarkup(segment)),
-    );
+    const mdxContent = markdownTodoListsToMdx(preparePhotoMarkup(content, 'edit'));
     submit<IPostSaveResult | undefined>({
       loading: isEdit ? 'Updating...' : 'Publishing...',
       success: isEdit ? 'Post updated' : 'Post published',
@@ -255,6 +246,7 @@ export default function PostEditorSurface({
     isSignedIn,
     onSignIn: () => setSettingsOpen(true),
     mode,
+    activity,
     onModeChange: setMode,
     tools,
     onExit,
@@ -300,6 +292,8 @@ export default function PostEditorSurface({
         editorClassName="site-prose-editor-content"
         minHeightClassName={content.trim() ? 'min-h-0' : 'min-h-40'}
         autoFocus={!isEdit}
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         onImagesStaged={images =>
           setStagedImages(previous => mergeByKey(previous, images, image => image))
         }

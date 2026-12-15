@@ -19,7 +19,7 @@
     "commit-msg": "npx --no-install commitlint --edit $1"
   },
   "dependencies": {
-    "@jsquash/resize": "^2.1.1",
+    "@dnd-kit/dom": "0.5.4",
     "@jsquash/webp": "^1.5.0",
     "@radix-ui/react-dismissable-layer": "1.1.19",
     "@radix-ui/react-focus-scope": "1.1.16",
@@ -45,6 +45,7 @@
     "dayjs": "^1.11.23",
     "feed": "^6.0.0",
     "gray-matter": "^4.0.3",
+    "heic-to": "1.6.7",
     "lucide-react": "^1.40.0",
     "marked": "^18.0.11",
     "mdast-util-from-markdown": "^2.0.3",

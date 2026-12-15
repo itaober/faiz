@@ -1,0 +1,88 @@
+@layer utilities {
+  [data-post-photos]:not([data-photo-keyboard])
+    .tiptap
+    :is(.node-image, .node-imageGallery).ProseMirror-selectednode,
+  [data-post-photos]
+    .tiptap:not(:focus)
+    :is(.node-image, .node-imageGallery).ProseMirror-selectednode {
+    outline: none;
+  }
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    > :is(.node-image, .node-imageGallery)
+    [data-photo-frame],
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    > .node-imageGallery
+    [data-photo-thumb]
+    > button:first-child,
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    [data-photo-thumb][draggable='true']
+    > button:first-child {
+    cursor: grab;
+    user-select: none;
+  }
+  [data-photo-lifted] {
+    opacity: 0.22;
+  }
+  [data-post-photos] .tiptap[data-photo-drop-end]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: currentColor;
+    pointer-events: none;
+  }
+  .fz-photo-ghost {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 100;
+    width: 64px;
+    height: 56px;
+    object-fit: cover;
+    pointer-events: none;
+    border-radius: var(--fz-radius-md);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  }
+  [data-post-photos] .node-image [data-photo-frame] {
+    border-radius: var(--fz-radius-md);
+  }
+  [data-post-photos] [data-photo-join]::before,
+  [data-post-photos] [data-photo-join]::after {
+    position: absolute;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  [data-post-photos] [data-photo-join]::before {
+    content: '';
+    inset: 0;
+    background: rgb(0 0 0 / 58%);
+  }
+  [data-post-photos] [data-photo-join]::after {
+    content: 'Drop to create gallery';
+    inset: 5px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed rgb(255 255 255 / 85%);
+    color: white;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-align: center;
+  }
+  [data-post-photos] [data-photo-join='append']::after {
+    content: 'Drop to add to gallery';
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-post-photos] [data-photo-join]::before,
+    [data-post-photos] [data-photo-join]::after {
+      animation: fz-photo-join-in var(--fz-dur-fast) var(--ease-out);
+    }
+  }
+  @keyframes fz-photo-join-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

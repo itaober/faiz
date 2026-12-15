@@ -19,7 +19,7 @@ export interface IActiveSourceImage {
   objectPosition?: CSSProperties['objectPosition'];
 }
 
-/** A trigger the preview can fly home to, keyed by the src it previews. */
+/** Each thumbnail is a separate return target, even when two thumbnails share a URL. */
 export interface IPreviewSource {
   media: HTMLElement;
   button: HTMLButtonElement;
@@ -42,8 +42,8 @@ export interface IPreviewContext {
   setSourceImage: (src: string, currentSrc: string) => void;
   activeSourceImage: IActiveSourceImage | null;
   setActiveSourceImage: (image: IActiveSourceImage | null) => void;
-  registerSource: (src: string, source: IPreviewSource) => () => void;
-  retargetSource: (src: string) => void;
+  registerSource: (sourceKey: string, source: IPreviewSource) => () => void;
+  retargetSource: (sourceKey: string) => void;
 }
 
 export const PreviewContext = createContext<IPreviewContext | null>(null);

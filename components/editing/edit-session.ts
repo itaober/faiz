@@ -33,7 +33,11 @@ export const useSetMobileEditing = () => useContext(EditSessionContext).setMobil
  * The session is replaced (not cleared) when another surface takes over, so the
  * bar morphs smoothly rather than flickering through an empty state.
  */
-export function useDockedActionBar(config: ActionBarSession) {
+export function useDockedActionBar(
+  config: Omit<ActionBarSession, 'navigationDisabled'> & {
+    activity?: { busy: boolean; isBusy: () => boolean };
+  },
+) {
   const { setSession } = useContext(EditSessionContext);
   const latest = useRef(config);
   const published = useRef<ActionBarSession | null>(null);
@@ -61,6 +65,7 @@ export function useDockedActionBar(config: ActionBarSession) {
     status: config.status,
     isSignedIn: config.isSignedIn,
     mode: config.mode,
+    navigationDisabled: config.activity?.busy,
     saveLabel: config.saveLabel,
     saveDisabled: config.saveDisabled,
     dirty: config.dirty,
@@ -80,11 +85,15 @@ export function useDockedActionBar(config: ActionBarSession) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: signature is the change digest that drives re-publishing; the body deliberately reads latest.current
   useEffect(() => {
+    const whenIdle = (run: () => void) => {
+      if (!latest.current.activity?.isBusy()) run();
+    };
     const next: ActionBarSession = {
       context: latest.current.context,
       status: latest.current.status,
       isSignedIn: latest.current.isSignedIn,
       mode: latest.current.mode,
+      navigationDisabled: latest.current.activity?.busy,
       saveLabel: latest.current.saveLabel,
       saveDisabled: latest.current.saveDisabled,
       dirty: latest.current.dirty,
@@ -99,10 +108,10 @@ export function useDockedActionBar(config: ActionBarSession) {
       })),
       onSignIn: () => latest.current.onSignIn(),
       onModeChange: latest.current.onModeChange
-        ? mode => latest.current.onModeChange?.(mode)
+        ? mode => whenIdle(() => latest.current.onModeChange?.(mode))
         : undefined,
-      onExit: () => latest.current.onExit(),
-      onSave: latest.current.onSave ? () => latest.current.onSave?.() : undefined,
+      onExit: () => whenIdle(latest.current.onExit),
+      onSave: latest.current.onSave ? () => whenIdle(() => latest.current.onSave?.()) : undefined,
     };
     published.current = next;
     setSession(next);

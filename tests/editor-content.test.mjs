@@ -6,17 +6,12 @@ import {
   mdxToEditorMarkdown,
   transformOutsideMdxBlocks,
 } from '../lib/mdx-editing.ts';
-import {
-  escapeMdxAttribute,
-  groupConsecutiveMdxImages,
-  mdxImagesToMarkdown,
-  normalizeEditorImageMarkup,
-  unescapeMdxAttribute,
-} from '../lib/utils/editor-image.ts';
+import { mdxImagesToMarkdown, preparePhotoMarkup, singlePhotoMarkup } from '../lib/post-images.ts';
 
-// Every save runs the editor's markdown through normalizeEditorImageMarkup, and
-// opening the editor runs the stored MDX back through mdxImagesToMarkdown. Both
-// directions have to be stable, or stored posts drift a little on each save.
+import { toSearchText } from '../lib/search/search-text.ts';
+
+const normalizeEditorImageMarkup = md => preparePhotoMarkup(md, 'preserve');
+const groupConsecutiveMdxImages = md => preparePhotoMarkup(md, 'legacy');
 
 test('markdown images survive a round trip to MDX and back', () => {
   const markdown = '![a cat](assets/posts/cat.webp)';
@@ -50,7 +45,11 @@ test('escape and unescape are inverses, with the ampersand entity decoded last',
     '"&"',
     'a <b /> &lt;',
   ]) {
-    assert.equal(unescapeMdxAttribute(escapeMdxAttribute(value)), value, value);
+    assert.equal(
+      mdxImagesToMarkdown(singlePhotoMarkup({ src: 'x', alt: value })),
+      `![${value}](x)`,
+      value,
+    );
   }
 });
 
@@ -96,7 +95,7 @@ test('images separated by prose or another component stay separate', () => {
     '<Tweet id="123" />',
     '',
     '<Image src="assets/posts/three.webp" alt="three" />',
-  ].join('\\n');
+  ].join('\n');
 
   const grouped = groupConsecutiveMdxImages(source);
 
@@ -146,5 +145,63 @@ test('a todo list and an image caption inside another component survive load and
   assert.equal(
     transformOutsideMdxBlocks(markdownTodoListsToMdx(loaded), normalizeEditorImageMarkup),
     columns,
+  );
+});
+
+test('a JSX expression with a quoted brace leaves nearby photos editable and exportable', () => {
+  const component = '<Comp caption={"a } b"} />';
+  const markdown = '![one](a.webp)\n\n![two](b.webp)';
+  const source = `${component}\n\n${markdown}`;
+  const grouped = groupConsecutiveMdxImages(source);
+  assert.ok(grouped.startsWith(`${component}\n\n<ImageGallery `));
+  assert.equal(mdxImagesToMarkdown(grouped), source);
+  assert.equal(
+    preparePhotoMarkup(source, 'edit'),
+    [
+      component,
+      '<Image src="a.webp" alt="one" standalone />',
+      '<Image src="b.webp" alt="two" standalone />',
+    ].join('\n\n'),
+  );
+});
+
+test('separate JSX attributes cannot swallow the photo blocks between them', () => {
+  const before = '<Comp caption={"{ marking the opening"} />';
+  const after = '<Comp caption={{ label: "closing }" }} />';
+  const photos = '![one](a.webp)\n\n![two](b.webp)';
+  const grouped = groupConsecutiveMdxImages([before, photos, after].join('\n\n'));
+  assert.equal(grouped, [before, groupConsecutiveMdxImages(photos), after].join('\n\n'));
+});
+
+test('only photo-only paragraphs participate in a legacy photo run', () => {
+  const photos = '![one](a.webp) ![two](b.webp)';
+  assert.match(groupConsecutiveMdxImages(photos), /^<ImageGallery /);
+  for (const source of [
+    `Look ${photos} here`,
+    'Look ![one](a.webp)\n\n![two](b.webp)',
+    '![one](a.webp)\n\n![two](b.webp) here',
+    `*${photos}*`,
+  ]) {
+    assert.equal(groupConsecutiveMdxImages(source), normalizeEditorImageMarkup(source));
+  }
+});
+
+test('search preserves literal photo labels while stripping surrounding Markdown', () => {
+  const legacy = String.raw`<Image src="x" alt="detail" caption="old\_caption" />`;
+  const gallery = String.raw`<ImageGallery images={[{"src":"y","caption":"group\\_caption"}]} />`;
+  const typed = String.raw`a\_b C:\foo two\\slashes`;
+  const current = singlePhotoMarkup({ src: 'z', caption: typed });
+  const body = [
+    '**body** _emphasis_',
+    legacy,
+    gallery,
+    current,
+    '[![linked_text](x)](/destination)',
+    '`![sample](x)`',
+  ].join('\n\n');
+  assert.equal(toSearchText(body), `body emphasis old_caption group_caption ${typed} linked_text`);
+  assert.equal(
+    toSearchText('\uE0000\uE000 ![tag <literal> `code`](x)'),
+    '\uE0000\uE000 tag <literal> `code`',
   );
 });

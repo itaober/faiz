@@ -5,39 +5,67 @@ import { toast } from 'sonner';
 
 import { uploadStagedEditorImage } from '@/components/editing/upload-staged-editor-images';
 import { resolveAssetSrc } from '@/lib/assets';
+import { isHeifImage, isSupportedImageFile, MAX_SOURCE_IMAGE_SIZE } from '@/lib/constants/image';
 import { buildAssetKey, coverImageId, generateEditorImageId } from '@/lib/utils/editor-image';
-import { compressImage, isSupportedImageType, MAX_SOURCE_IMAGE_SIZE } from '@/lib/utils/image';
+import { type CompressedImage, compressImage } from '@/lib/utils/image';
 
-/**
- * Cover-image staging for the records side panel: holds a pending file plus its
- * object-URL preview, and uploads it (compressed → WebP) on save. The object URL
- * is revoked automatically whenever it changes or the panel unmounts.
- */
+interface PendingCover {
+  file: File;
+  uploadId: string;
+  getImage: () => Promise<CompressedImage>;
+}
+
 export function useCoverImage(initialCoverUrl: string) {
   const [previewUrl, setPreviewUrl] = useState('');
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  // Assets are cached as immutable, so a replaced cover must never reuse a key: each picked file
-  // gets its own suffix after the readable name.
-  const [uploadId, setUploadId] = useState('');
-
+  const [pending, setPending] = useState<PendingCover | null>(null);
   const coverPreviewSrc = previewUrl || (initialCoverUrl && resolveAssetSrc(initialCoverUrl));
-  const hasCover = !!(coverPreviewSrc.trim() || pendingFile);
+  const hasCover = !!(coverPreviewSrc.trim() || pending);
 
-  // Revoke the previous object URL when it changes (and on unmount).
+  const isProcessingCover = !!pending && isHeifImage(pending.file) && !previewUrl;
+
   useEffect(() => {
-    if (!previewUrl) {
+    if (isProcessingCover) {
+      const id = toast.loading('Processing image…');
+      return () => {
+        toast.dismiss(id);
+      };
+    }
+  }, [isProcessingCover]);
+
+  useEffect(() => {
+    if (!pending) {
       return;
     }
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+    let active = true;
+    let url: string | undefined;
+    const preview = async () => {
+      const blob = isHeifImage(pending.file) ? (await pending.getImage()).blob : pending.file;
+      if (active) {
+        url = URL.createObjectURL(blob);
+        setPreviewUrl(url);
+      }
+    };
+    preview().catch(error => {
+      if (active) {
+        toast.error(error instanceof Error ? error.message : 'Failed to process image');
+        setPending(null);
+      }
+    });
+    return () => {
+      active = false;
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [pending]);
 
   const clearPendingCover = useCallback(() => {
     setPreviewUrl('');
-    setPendingFile(null);
+    setPending(null);
   }, []);
 
   const stageCoverFile = useCallback((file: File) => {
-    if (!isSupportedImageType(file.type)) {
+    if (!isSupportedImageFile(file)) {
       toast.error(`Unsupported format: ${file.name}`);
       return;
     }
@@ -45,23 +73,28 @@ export function useCoverImage(initialCoverUrl: string) {
       toast.error(`File too large (max ${MAX_SOURCE_IMAGE_SIZE / 1024 / 1024}MB): ${file.name}`);
       return;
     }
-    setPendingFile(file);
-    setUploadId(generateEditorImageId());
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl('');
+    let image: Promise<CompressedImage> | undefined;
+    setPending({
+      file,
+      uploadId: generateEditorImageId(),
+      getImage: isHeifImage(file)
+        ? () => (image ??= compressImage(file))
+        : () => compressImage(file),
+    });
   }, []);
 
-  /** Key the staged cover will be stored at, for showing before the upload. */
+  const uploadId = pending?.uploadId ?? '';
   const coverKey = useCallback(
     (entityId: string, name: string) =>
       buildAssetKey({ entityId, imageId: coverImageId(name, uploadId), scope: 'records' }),
     [uploadId],
   );
 
-  // Paste an image anywhere in the panel to set the cover.
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent) => {
-      const file = Array.from(event.clipboardData?.files ?? []).find(item =>
-        item.type.startsWith('image/'),
+      const file = Array.from(event.clipboardData?.files ?? []).find(
+        item => item.type.startsWith('image/') || isHeifImage(item),
       );
       if (file) {
         event.preventDefault();
@@ -72,16 +105,15 @@ export function useCoverImage(initialCoverUrl: string) {
     return () => document.removeEventListener('paste', handlePaste);
   }, [stageCoverFile]);
 
-  /** Upload the staged cover (if any), returning the value to store in `coverUrl`. */
   const uploadCover = useCallback(
     async (entityId: string, name: string): Promise<string> => {
-      if (!pendingFile) {
+      if (!pending) {
         return initialCoverUrl;
       }
-      const imageId = coverImageId(name, uploadId);
+      const imageId = coverImageId(name, pending.uploadId);
       const key = buildAssetKey({ entityId, imageId, scope: 'records' });
       await uploadStagedEditorImage({
-        ...(await compressImage(pendingFile)),
+        ...(await pending.getImage()),
         imageId,
         key,
         scope: 'records',
@@ -89,13 +121,14 @@ export function useCoverImage(initialCoverUrl: string) {
       });
       return key;
     },
-    [initialCoverUrl, pendingFile, uploadId],
+    [initialCoverUrl, pending],
   );
 
   return {
     coverPreviewSrc,
     hasCover,
-    pendingFile,
+    isProcessingCover,
+    pendingFile: pending?.file,
     stageCoverFile,
     clearPendingCover,
     coverKey,

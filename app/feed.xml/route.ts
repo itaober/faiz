@@ -8,7 +8,7 @@ import { getMetaInfo, getPostListInfo, type PostList } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
 import { getMemos, type MemoList } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown } from '@/lib/mdx-editing';
-import { mdxImagesToMarkdown } from '@/lib/utils/editor-image';
+import { mdxImagesToMarkdown } from '@/lib/post-images';
 
 // RSS readers poll this often, and building it reads each listed post's MDX. The
 // write path already calls revalidatePath('/feed.xml').
@@ -30,7 +30,7 @@ interface IFeedItem {
 /** Feed readers resolve relative URLs against the feed, so asset keys become absolute URLs. */
 const resolveMarkdownImages = (markdown: string) =>
   markdown.replace(
-    /!\[([^\]\n]*)\]\(([^)\s]+)\)/g,
+    /!\[((?:\\.|[^\\\]\n])*)\]\(([^)\s]+)\)/g,
     (_, alt: string, src: string) => `![${alt}](${resolveAssetSrc(src)})`,
   );
 

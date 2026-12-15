@@ -42,6 +42,7 @@ export interface ActionBarSession {
   onSignIn: () => void;
   mode?: EditViewMode;
   onModeChange?: (mode: EditViewMode) => void;
+  navigationDisabled?: boolean;
   tools?: ActionBarTool[];
   onExit: () => void;
   onSave?: () => void;
@@ -108,6 +109,7 @@ export default function ActionBar({
   onSignIn,
   mode,
   onModeChange,
+  navigationDisabled,
   tools = [],
   onExit,
   onSave,
@@ -133,7 +135,7 @@ export default function ActionBar({
       return;
     }
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || event.repeat) {
         return;
       }
       if (hasOpenEditingOverlay() || document.querySelector('.fz-slash')) {
@@ -163,7 +165,7 @@ export default function ActionBar({
           <KeyRoundIcon className="size-[15px]" /> Sign in to save
         </button>
         <span className="fz-actionbar-sep" />
-        <IconButton icon={XIcon} label="Exit" onClick={onExit} />
+        <IconButton icon={XIcon} label="Exit" onClick={onExit} disabled={navigationDisabled} />
       </motion.div>
     );
   }
@@ -200,6 +202,7 @@ export default function ActionBar({
                 key="md-toggle"
                 icon={mode === 'markdown' ? TypeIcon : CodeIcon}
                 label={mode === 'markdown' ? 'WYSIWYG' : 'Markdown'}
+                disabled={navigationDisabled}
                 onClick={() => onModeChange(mode === 'markdown' ? 'wysiwyg' : 'markdown')}
               />
             )}
@@ -207,6 +210,7 @@ export default function ActionBar({
               key="view-toggle"
               icon={mode === 'preview' ? SquarePenIcon : EyeIcon}
               label={mode === 'preview' ? 'Edit' : 'Preview'}
+              disabled={navigationDisabled}
               onClick={() => onModeChange(mode === 'preview' ? 'wysiwyg' : 'preview')}
             />
           </motion.span>
@@ -224,7 +228,12 @@ export default function ActionBar({
 
       <motion.span layout className="fz-actionbar-group">
         <span className="fz-actionbar-sep" />
-        <IconButton icon={XIcon} label="Exit · Esc" onClick={onExit} />
+        <IconButton
+          icon={XIcon}
+          label="Exit · Esc"
+          onClick={onExit}
+          disabled={navigationDisabled}
+        />
       </motion.span>
 
       {/* No popLayout here: the Save button is the rightmost item, so an in-flow

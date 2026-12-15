@@ -6,32 +6,24 @@ const SESSION_ENDPOINT = '/api/edit-session';
  * Tracks whether this browser holds an edit session. The session itself is an httpOnly cookie,
  * so the client only ever learns a yes/no.
  */
-export function useEditSession() {
-  const [isSignedIn, setIsSignedIn] = useState(false);
-  const [isSessionLoaded, setIsSessionLoaded] = useState(false);
+export function useEditSession(active: boolean) {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  if (!active && signedIn !== null) setSignedIn(null);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!active) return;
+    const controller = new AbortController();
 
-    fetch(SESSION_ENDPOINT, { cache: 'no-store' })
+    fetch(SESSION_ENDPOINT, { cache: 'no-store', signal: controller.signal })
       .then(response => response.json() as Promise<{ signedIn?: boolean }>)
-      .then(data => {
-        if (!cancelled) {
-          setIsSignedIn(data.signedIn === true);
-        }
-      })
-      // A failed check leaves the editor signed out; saving then asks for the key.
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) {
-          setIsSessionLoaded(true);
-        }
+      .then(data => data.signedIn === true)
+      .catch(() => false)
+      .then(result => {
+        if (!controller.signal.aborted) setSignedIn(current => current ?? result);
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [active]);
 
   const signIn = useCallback(async (key: string) => {
     const response = await fetch(SESSION_ENDPOINT, {
@@ -45,19 +37,19 @@ export function useEditSession() {
       throw new Error(typeof body?.error === 'string' ? body.error : 'Failed to sign in');
     }
 
-    setIsSignedIn(true);
+    setSignedIn(true);
   }, []);
 
   const signOut = useCallback(async () => {
     await fetch(SESSION_ENDPOINT, { method: 'DELETE' });
-    setIsSignedIn(false);
+    setSignedIn(false);
   }, []);
 
-  const markSignedOut = useCallback(() => setIsSignedIn(false), []);
+  const markSignedOut = useCallback(() => setSignedIn(false), []);
 
   return {
-    isSignedIn,
-    isSessionLoaded,
+    isSignedIn: active && signedIn === true,
+    isSessionLoaded: active && signedIn !== null,
     signIn,
     signOut,
     markSignedOut,

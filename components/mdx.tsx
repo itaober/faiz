@@ -5,15 +5,12 @@ import { MDXRemote } from 'next-mdx-remote/rsc';
 import type { AnchorHTMLAttributes, ImgHTMLAttributes } from 'react';
 
 import ExternalLinkHoverCard from '@/components/external-link-hover-card';
-import ImageGallery from '@/components/image-gallery';
-import { isAssetKey, resolveAssetSrc } from '@/lib/assets';
-import { getImageMeta } from '@/lib/data/images';
-import { toRenderableMdx, unescapeMarkdownValue } from '@/lib/utils/editor-image';
+import { preparePhotoMarkup } from '@/lib/post-images';
 
 import type { ICheckboxRootProps } from './checkbox';
 import { Checkbox, CheckboxLabel, CheckboxRoot } from './checkbox';
 import MdxColumns from './mdx-columns';
-import MDXImageGallery from './mdx-image-gallery';
+import MDXImageGallery, { PostImages } from './mdx-image-gallery';
 import MdxLinkCard from './mdx-link-card';
 import MdxTweet from './mdx-tweet';
 import ParticleImage from './particle-image';
@@ -114,39 +111,11 @@ const MarkdownLink = ({ href = '', children, hoverCard = true, ...props }: Markd
 };
 
 interface IImageProps extends ImgHTMLAttributes<HTMLImageElement> {
-  src?: string;
-  alt?: string;
   caption?: string;
 }
 
-const Image = async ({ src, alt = '', caption }: IImageProps) => {
-  if (!src) {
-    return null;
-  }
-
-  const storedSrc = unescapeMarkdownValue(String(src));
-  const imageAlt = unescapeMarkdownValue(String(alt)).trim();
-  const label = caption || imageAlt;
-  const meta = isAssetKey(storedSrc) ? await getImageMeta(storedSrc) : null;
-
-  return (
-    <span className="mb-4 block">
-      <ImageGallery
-        layout="post"
-        items={[
-          {
-            src: resolveAssetSrc(storedSrc),
-            alt: imageAlt || label || 'Content image',
-            caption: label || undefined,
-            width: meta?.width,
-            height: meta?.height,
-            blurDataURL: meta?.blurDataURL,
-          },
-        ]}
-      />
-    </span>
-  );
-};
+const Image = ({ src, alt, caption }: IImageProps) =>
+  typeof src === 'string' && src ? <MDXImageGallery images={[{ src, alt, caption }]} /> : null;
 
 const components: MDXComponents = {
   a: MarkdownLink,
@@ -161,11 +130,13 @@ const components: MDXComponents = {
   ParticleImage,
   Tweet: MdxTweet,
   LinkCard: MdxLinkCard,
-  img: Image,
+  img: ({ src, alt, caption }: IImageProps) =>
+    typeof src === 'string' ? <PostImages images={[{ src, alt, caption }]} /> : null,
 };
 
 export const MDX = (props: MDXRemoteProps) => {
-  const source = typeof props.source === 'string' ? toRenderableMdx(props.source) : props.source;
+  const source =
+    typeof props.source === 'string' ? preparePhotoMarkup(props.source, 'legacy') : props.source;
 
   return (
     <MDXRemote

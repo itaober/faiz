@@ -57,7 +57,9 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     setSettingsOpen: setIsSettingsOpen,
     confirmOpen: isDeleteOpen,
     setConfirmOpen: setIsDeleteOpen,
+    activity,
     isSubmitting,
+    updateProcessing,
     isDeleting,
     submit,
     remove,
@@ -137,7 +139,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     });
   };
 
-  const isDisabled = isSubmitting || (!content.trim() && attachments.length === 0);
+  const isDisabled = activity.busy || (!content.trim() && attachments.length === 0);
   const tools: ActionBarTool[] = isEditMode
     ? [
         {
@@ -175,6 +177,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
             }
             className="focus-ring bg-background/90 text-danger absolute top-2 right-2 flex size-6 items-center justify-center rounded-full opacity-100 shadow-sm transition-opacity md:opacity-0 md:group-hover:opacity-100"
             aria-label="Remove image"
+            disabled={isSubmitting}
           >
             <XIcon className="size-3.5" />
           </button>
@@ -185,6 +188,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
         onClick={() => setImageUploadRequestId(requestId => requestId + 1)}
         className="fz-cover-empty size-24"
         aria-label="Add image"
+        disabled={isSubmitting}
       >
         <PlusIcon className="size-5" />
       </button>
@@ -198,6 +202,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     onSignIn: () => setIsSettingsOpen(true),
     mode,
     onModeChange: setMode,
+    activity,
     tools,
     onExit: onCancel,
     onSave: handleSubmit,
@@ -219,6 +224,8 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
         editorClassName="memo-editor-content"
         minHeightClassName="min-h-0"
         insertUploadedImages={false}
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         editorFooter={imagesFooter}
         autoFocus
         onImagesStaged={images =>

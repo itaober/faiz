@@ -2,31 +2,9 @@ import { RECORD_TYPES } from '@/lib/content-editing-validation';
 import { getPostListInfo, getRecordsInfo } from '@/lib/data/data';
 import { getAboutMDX, getLinesMDX, getPostMDX } from '@/lib/data/mdx';
 import { getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
-import { mdxTodoListsToMarkdown, unescapeMarkdown } from '@/lib/mdx-editing';
-import { mdxImagesToMarkdown } from '@/lib/utils/editor-image';
 
+import { toSearchText } from './search-text';
 import type { SearchDoc } from './types';
-
-/**
- * Markdown/MDX → plain text for indexing. Reuses the editor converters so
- * checkbox/TodoList labels, image alts and inline <Link> text are surfaced
- * (rather than dropped) before stripping the remaining markup.
- */
-const toSearchText = (markdown?: string) => {
-  const md = mdxImagesToMarkdown(mdxTodoListsToMarkdown(markdown ?? ''));
-  const text = md
-    .replace(/```[\s\S]*?```/g, ' ') // fenced code
-    .replace(/`[^`]*`/g, ' ') // inline code
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // image → alt
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // link → text
-    .replace(/<[^>]+>/g, ' ') // residual tags
-    .replace(/(?:^|\n)[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]*)?/g, ' ') // list / task markers
-    .replace(/(?<!\\)[>#*_~`|]+/g, ' ') // markdown punctuation, unless escaped
-    .replace(/\s+/g, ' ')
-    .trim();
-  // `\*` or `\{` stands for the character itself.
-  return unescapeMarkdown(text);
-};
 
 /** Aggregate every searchable surface into flat plain-text docs. */
 export async function buildSearchDocs(): Promise<SearchDoc[]> {

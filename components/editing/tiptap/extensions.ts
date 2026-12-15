@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import { separateInListItem } from '@/lib/mdx-block';
+import { postImageConfig } from '@/lib/post-image-extensions';
 import { formatMarkdownImage } from '@/lib/utils/editor-image';
 
 import { markEditingOverlayClosed, markEditingOverlayOpen } from '../editing-overlays';
@@ -22,7 +23,7 @@ import { type SlashItem, SlashList, type SlashListRef } from './slash-list';
 
 export { registerGalleryStaging } from './gallery-staging-store';
 export { groupAdjacentImages } from './group-images';
-export { ImageGallery } from './image-gallery-extension';
+export { ImageGallery, PostImageGallery } from './image-gallery-extension';
 export { registerImagePreview, releaseImagePreviews } from './image-preview-store';
 
 export const StagedImage = Image.extend({
@@ -45,6 +46,8 @@ export const StagedImage = Image.extend({
     });
   },
 });
+
+export const PostImage = StagedImage.extend({ ...postImageConfig, draggable: false });
 
 const buildSlashItems = (onImage: () => void, onImageGallery?: () => void): SlashItem[] => [
   {
