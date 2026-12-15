@@ -1,9 +1,11 @@
 'use client';
 
+import type { EditorEvents } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
+import { closeHistory } from '@tiptap/pm/history';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { AnimatePresence } from 'motion/react';
@@ -12,21 +14,21 @@ import { toast } from 'sonner';
 
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import { getLinkCardTarget } from '@/lib/link-card';
-import { transformOutsideMdxBlocks } from '@/lib/mdx-editing';
+import { parsePostBlock } from '@/lib/mdx-block';
+import { mdxImagesToMarkdown } from '@/lib/post-images';
 import { cn } from '@/lib/utils';
 import {
   buildAssetKey,
   type EditorImageScope,
   generateEditorImageId,
   getImageCaptionFromFilename,
-  mdxImagesToMarkdown,
   type StagedEditorImage,
 } from '@/lib/utils/editor-image';
 import {
   compressImage,
-  isSupportedImageType,
+  IMAGE_FILE_ACCEPT,
+  isSupportedImageFile,
   MAX_SOURCE_IMAGE_SIZE,
-  SUPPORTED_IMAGE_TYPES,
 } from '@/lib/utils/image';
 
 import type { EditViewMode } from './action-bar';
@@ -35,6 +37,8 @@ import { MobileFormatToolbar, SelectionBubble, selectToolbarState } from './tipt
 import {
   groupAdjacentImages,
   ImageGallery,
+  PostImage,
+  PostImageGallery,
   registerGalleryStaging,
   registerImagePreview,
   releaseImagePreviews,
@@ -44,6 +48,9 @@ import {
 import { EditorLinkCard } from './tiptap/link-card-extension';
 import { MdxBlock } from './tiptap/mdx-block-extension';
 
+import { bindPostPhotoDrag } from './tiptap/post-photo-drag';
+
+const PostMdxBlock = MdxBlock.extend({ parseMarkdown: parsePostBlock });
 const MAX_IMAGES_PER_BATCH = 20;
 
 interface ITiptapEditorProps {
@@ -65,6 +72,8 @@ interface ITiptapEditorProps {
   onImagesStaged?: (images: StagedEditorImage[]) => void;
   editorFooter?: ReactNode;
   autoFocus?: boolean;
+  readOnly?: boolean;
+  onProcessingChange?: (busy: boolean) => void;
 }
 
 export default function TiptapEditor({
@@ -82,7 +91,13 @@ export default function TiptapEditor({
   editorFooter,
   mode = 'wysiwyg',
   autoFocus = false,
+  readOnly = false,
+  onProcessingChange,
 }: ITiptapEditorProps) {
+  const isPost = uploadScope === 'posts';
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const queue = useRef(Promise.resolve());
+  const pending = useRef(0);
   const isMobile = useIsMobile();
   const setMobileEditing = useSetMobileEditing();
   const [isFocused, setIsFocused] = useState(false);
@@ -122,7 +137,7 @@ export default function TiptapEditor({
   const processFiles = useCallback(
     async (files: File[]): Promise<StagedEditorImage[]> => {
       const valid = files.filter(file => {
-        if (!isSupportedImageType(file.type)) {
+        if (!isSupportedImageFile(file)) {
           toast.error(`Unsupported format: ${file.name}`);
           return false;
         }
@@ -137,95 +152,124 @@ export default function TiptapEditor({
       if (!valid.length) {
         return [];
       }
-      if (valid.length > MAX_IMAGES_PER_BATCH) {
+      if (!isPost && valid.length > MAX_IMAGES_PER_BATCH) {
         toast.error(`Up to ${MAX_IMAGES_PER_BATCH} images at a time; the rest were skipped`);
       }
-      const batch = valid.slice(0, MAX_IMAGES_PER_BATCH);
+      const batch = isPost ? valid : valid.slice(0, MAX_IMAGES_PER_BATCH);
+      const notification = toast.loading('Processing image…');
 
-      let skipped = 0;
-      const process = async () => {
-        const staged: StagedEditorImage[] = [];
-        let firstError: unknown;
-        for (const file of batch) {
-          try {
-            const compressed = await compressImage(file);
-            const imageId = generateEditorImageId();
-            const key = buildAssetKey({ entityId: uploadEntityId, imageId, scope: uploadScope });
-            registerImagePreview(key, URL.createObjectURL(compressed.blob));
-            previewKeysRef.current.push(key);
-
-            staged.push({
-              ...compressed,
-              alt: getImageCaptionFromFilename(file.name),
-              imageId,
-              key,
-              scope: uploadScope,
-              uploadEntityId,
-            });
-          } catch (error) {
-            firstError ??= error;
-            skipped += 1;
-          }
+      const owner = editorRef.current;
+      const staged: StagedEditorImage[] = [];
+      let firstError: unknown;
+      for (const [index, file] of batch.entries()) {
+        if (batch.length > 1)
+          toast.loading(`Processing image ${index + 1}/${batch.length}…`, { id: notification });
+        try {
+          const compressed = await compressImage(file);
+          if (owner?.isDestroyed) break;
+          const imageId = generateEditorImageId();
+          const key = buildAssetKey({ entityId: uploadEntityId, imageId, scope: uploadScope });
+          registerImagePreview(key, URL.createObjectURL(compressed.blob));
+          previewKeysRef.current.push(key);
+          staged.push({
+            ...compressed,
+            alt: getImageCaptionFromFilename(file.name),
+            imageId,
+            key,
+            scope: uploadScope,
+            uploadEntityId,
+          });
+        } catch (error) {
+          firstError ??= error;
         }
-        if (!staged.length) {
-          throw firstError;
-        }
-        onImagesStagedRef.current?.(staged);
-        return staged;
-      };
-
-      const promise = process();
-      toast.promise(promise, {
-        loading: batch.length > 1 ? `Processing ${batch.length} images…` : 'Processing image…',
-        success: () =>
-          skipped
-            ? `Skipped ${skipped} unreadable image${skipped > 1 ? 's' : ''} · the others upload on save`
-            : 'Image ready · uploads on save',
-        error: error => (error instanceof Error ? error.message : 'Failed to process image'),
-      });
-      return promise;
+        if (owner?.isDestroyed) break;
+      }
+      if (owner?.isDestroyed) {
+        toast.dismiss(notification);
+        return [];
+      }
+      if (!staged.length) {
+        toast.error(firstError instanceof Error ? firstError.message : 'Failed to process image', {
+          id: notification,
+        });
+        throw firstError;
+      }
+      onImagesStagedRef.current?.(staged);
+      const skipped = batch.length - staged.length;
+      toast.success(
+        skipped
+          ? `Skipped ${skipped} unreadable image${skipped > 1 ? 's' : ''} · the others upload on save`
+          : 'Image ready · uploads on save',
+        { id: notification },
+      );
+      return staged;
     },
-    [uploadEntityId, uploadScope],
+    [isPost, uploadEntityId, uploadScope],
   );
 
-  // Place freshly-picked files into the document: a single file becomes a plain
-  // image (basic usage unchanged); two or more become one gallery node.
   const insertFiles = useCallback(
-    async (files: File[]) => {
-      const staged = await processFiles(files);
+    async (
+      files: File[],
+      position?: number,
+      kind: 'photos' | 'gallery' | 'append' = 'photos',
+      galleryPos?: () => number | undefined,
+    ) => {
       const editor = editorRef.current;
-      if (!staged.length || !insertRef.current || !editor) {
-        return;
-      }
-      if (staged.length === 1) {
-        editor.chain().focus().setImage({ src: staged[0].key, alt: staged[0].alt }).run();
-      } else {
+      if (!editor || (isPost && !editor.isEditable) || editor.isDestroyed || !files.length) return;
+      let pos = position ?? editor.state.selection.to;
+      const mapPosition = ({ transaction, appendedTransactions }: EditorEvents['transaction']) => {
+        for (const tr of [transaction, ...appendedTransactions]) pos = tr.mapping.map(pos);
+      };
+      editor.on('transaction', mapPosition);
+      const place = async () => {
+        if (editor.isDestroyed) return;
+        const staged = await processFiles(files);
+        if (!staged.length || !insertRef.current || editor.isDestroyed) return;
+        const images = staged.map(image => ({ src: image.key, alt: image.alt }));
+        if (kind === 'append') {
+          const anchor = galleryPos?.();
+          const gallery = anchor === undefined ? null : editor.state.doc.nodeAt(anchor);
+          if (anchor !== undefined && gallery?.type.name === 'imageGallery') {
+            const current = gallery.attrs.images;
+            editor.view.dispatch(
+              closeHistory(editor.state.tr).setNodeMarkup(anchor, undefined, {
+                images: [...current, ...images],
+              }),
+            );
+            return current.length as number;
+          }
+          if (!isPost) return;
+        }
+        const asGallery = kind === 'gallery' || (!isPost && images.length > 1);
+        const nodes = asGallery
+          ? [{ type: 'imageGallery', attrs: { images } }]
+          : images.map(attrs => ({ type: 'image', attrs }));
+        const insertion = isPost ? pos : editor.state.selection;
         editor
           .chain()
           .focus()
-          .setImageGallery(staged.map(image => ({ src: image.key, alt: image.alt })))
+          .command(({ tr }) => {
+            closeHistory(tr);
+            return true;
+          })
+          .insertContentAt(insertion, nodes)
           .run();
+      };
+      if (isPost && ++pending.current === 1) onProcessingChange?.(true);
+      try {
+        const operation = isPost ? queue.current.then(place) : place();
+        if (isPost)
+          queue.current = operation.then(
+            () => undefined,
+            () => undefined,
+          );
+        return await operation;
+      } finally {
+        editor.off('transaction', mapPosition);
+        if (isPost && --pending.current === 0) onProcessingChange?.(false);
       }
     },
-    [processFiles],
-  );
-
-  // Explicit "Image gallery" command: always builds a gallery node (even a single
-  // pick) so the user can keep adding to it — distinct from the count-based insert.
-  const insertGallery = useCallback(
-    async (files: File[]) => {
-      const staged = await processFiles(files);
-      const editor = editorRef.current;
-      if (!staged.length || !insertRef.current || !editor) {
-        return;
-      }
-      editor
-        .chain()
-        .focus()
-        .setImageGallery(staged.map(image => ({ src: image.key, alt: image.alt })))
-        .run();
-    },
-    [processFiles],
+    [isPost, onProcessingChange, processFiles],
   );
 
   const extensions = useMemo(
@@ -235,10 +279,10 @@ export default function TiptapEditor({
         link: { openOnClick: false, autolink: true },
       }),
       Placeholder.configure({ placeholder }),
-      StagedImage,
-      ImageGallery,
+      isPost ? PostImage : StagedImage,
+      isPost ? PostImageGallery : ImageGallery,
       EditorLinkCard,
-      MdxBlock,
+      isPost ? PostMdxBlock : MdxBlock,
       TaskList,
       TaskItem.configure({ nested: true }),
       Table.configure({ resizable: false }),
@@ -256,26 +300,25 @@ export default function TiptapEditor({
         onImageGallery: insertUploadedImages ? () => openGalleryPicker() : undefined,
       }),
     ],
-    [placeholder, openFilePicker, openGalleryPicker, insertUploadedImages],
+    [isPost, placeholder, openFilePicker, openGalleryPicker, insertUploadedImages],
   );
 
   // The editor reads its content only when it is created; parsing it on every render would
   // cost a full MDX parse per keystroke.
-  const [initialContent] = useState(() => transformOutsideMdxBlocks(value, mdxImagesToMarkdown));
+  const [initialContent] = useState(() => (isPost ? value : mdxImagesToMarkdown(value)));
 
   const editor = useEditor({
     extensions,
     content: initialContent,
     contentType: 'markdown',
-    editable: mode === 'wysiwyg',
+    editable: mode === 'wysiwyg' && !readOnly,
     immediatelyRender: false,
     autofocus: autoFocus && mode === 'wysiwyg' ? 'end' : false,
     editorProps: {
       attributes: { class: 'tiptap focus:outline-none' },
       handlePaste: (_view, event) => {
-        const files = Array.from(event.clipboardData?.files ?? []).filter(file =>
-          isSupportedImageType(file.type),
-        );
+        const pasted = Array.from(event.clipboardData?.files ?? []);
+        const files = isPost ? pasted : pasted.filter(isSupportedImageFile);
         if (files.length) {
           event.preventDefault();
           insertFiles(files).catch(() => undefined);
@@ -297,9 +340,7 @@ export default function TiptapEditor({
         return false;
       },
       handleDrop: (_view, event) => {
-        const files = Array.from((event as DragEvent).dataTransfer?.files ?? []).filter(file =>
-          isSupportedImageType(file.type),
-        );
+        const files = Array.from(event.dataTransfer?.files ?? []).filter(isSupportedImageFile);
         if (files.length) {
           event.preventDefault();
           insertFiles(files).catch(() => undefined);
@@ -312,7 +353,7 @@ export default function TiptapEditor({
       // Merge the consecutive images loaded from stored markdown into gallery
       // nodes before the editor first renders, so individual images never paint
       // and then collapse (no flash, no redundant node-view churn).
-      if (insertUploadedImages) {
+      if (insertUploadedImages && !isPost) {
         groupAdjacentImages(instance);
       }
     },
@@ -321,6 +362,7 @@ export default function TiptapEditor({
     onBlur: () => setIsFocused(false),
   });
   const toolbar = useEditorState({ editor, selector: selectToolbarState });
+  const surfaceReady = Boolean(toolbar);
 
   useEffect(() => {
     editorRef.current = editor;
@@ -335,11 +377,17 @@ export default function TiptapEditor({
   // Keep the gallery node's "add images" wired to the latest staging closure.
   useEffect(() => {
     if (editor) {
-      registerGalleryStaging(editor, async files =>
-        (await processFiles(files)).map(image => ({ src: image.key, alt: image.alt })),
+      registerGalleryStaging(editor, (files, getPos) =>
+        insertFiles(files, getPos(), 'append', getPos),
       );
     }
-  }, [editor, processFiles]);
+  }, [editor, insertFiles]);
+
+  useEffect(() => {
+    if (surfaceReady && isPost && editor && mode === 'wysiwyg' && surfaceRef.current && !readOnly) {
+      return bindPostPhotoDrag(editor, surfaceRef.current, insertFiles);
+    }
+  }, [editor, isPost, mode, readOnly, surfaceReady, insertFiles]);
 
   // External "attach image" trigger.
   useEffect(() => {
@@ -393,18 +441,21 @@ export default function TiptapEditor({
       return;
     }
     if (mode !== 'markdown') {
-      if (previousModeRef.current === 'markdown') {
+      if (
+        previousModeRef.current === 'markdown' &&
+        (!isPost || valueRef.current !== editor.getMarkdown())
+      ) {
         editor.commands.setContent(
-          transformOutsideMdxBlocks(valueRef.current, mdxImagesToMarkdown),
+          isPost ? valueRef.current : mdxImagesToMarkdown(valueRef.current),
           {
             contentType: 'markdown',
           },
         );
-        if (insertUploadedImages) {
+        if (insertUploadedImages && !isPost) {
           groupAdjacentImages(editor);
         }
       }
-      editor.setEditable(mode === 'wysiwyg');
+      editor.setEditable(mode === 'wysiwyg' && !readOnly);
       // Entering edit puts the caret in the doc so the user can type immediately.
       // Use 'end' only for fresh drafts (autoFocus); otherwise keep the position
       // (no scroll jump on long documents).
@@ -413,7 +464,7 @@ export default function TiptapEditor({
       }
     }
     previousModeRef.current = mode;
-  }, [editor, mode, autoFocus, insertUploadedImages]);
+  }, [editor, mode, autoFocus, insertUploadedImages, isPost, readOnly]);
 
   if (!editor || !toolbar) {
     return <div className={cn('text-muted-foreground/60 text-sm', minHeightClassName)} />;
@@ -424,6 +475,7 @@ export default function TiptapEditor({
       {mode === 'markdown' ? (
         <textarea
           ref={markdownRef}
+          readOnly={readOnly}
           value={value}
           onChange={event => onChange(event.target.value)}
           placeholder={placeholder}
@@ -438,6 +490,8 @@ export default function TiptapEditor({
           {/* biome-ignore lint/a11y/noStaticElementInteractions: click-below-content is a pointer affordance for reaching the caret; the contenteditable inside owns keyboard input */}
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: same — keyboard users are already inside the editable region */}
           <div
+            ref={surfaceRef}
+            data-post-photos={isPost ? '' : undefined}
             className={cn('prose max-w-none', editorClassName, minHeightClassName)}
             onClick={event => {
               // Only the empty area below the content jumps the caret to the end.
@@ -473,7 +527,7 @@ export default function TiptapEditor({
       <input
         id={fileInputId}
         type="file"
-        accept={SUPPORTED_IMAGE_TYPES.join(',')}
+        accept={IMAGE_FILE_ACCEPT}
         multiple
         className="hidden"
         aria-label="Upload image"
@@ -489,7 +543,7 @@ export default function TiptapEditor({
       <input
         id={galleryInputId}
         type="file"
-        accept={SUPPORTED_IMAGE_TYPES.join(',')}
+        accept={IMAGE_FILE_ACCEPT}
         multiple
         className="hidden"
         aria-label="Upload gallery images"
@@ -497,7 +551,7 @@ export default function TiptapEditor({
           const files = Array.from(event.target.files ?? []);
           event.target.value = '';
           if (files.length) {
-            insertGallery(files).catch(() => undefined);
+            insertFiles(files, undefined, 'gallery').catch(() => undefined);
           }
         }}
       />

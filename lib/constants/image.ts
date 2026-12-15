@@ -1,13 +1,10 @@
 // Shared image constants (client + server)
 
-export const SUPPORTED_IMAGE_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-] as const;
+const HEIF_TYPES = ['image/heic', 'image/heif'];
+const HEIF_EXTENSIONS = ['.heic', '.heif'];
+const SUPPORTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', ...HEIF_TYPES];
+
+export const IMAGE_FILE_ACCEPT = [...SUPPORTED_IMAGE_TYPES, ...HEIF_EXTENSIONS].join(',');
 
 // Stored (already-compressed WebP) size, checked on the server.
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -16,6 +13,14 @@ export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 // limit but re-encode well under it, so this only guards browser decode memory.
 export const MAX_SOURCE_IMAGE_SIZE = 50 * 1024 * 1024;
 
-export function isSupportedImageType(mimeType: string): boolean {
-  return SUPPORTED_IMAGE_TYPES.includes(mimeType as (typeof SUPPORTED_IMAGE_TYPES)[number]);
+export function isHeifImage(file: File): boolean {
+  return (
+    HEIF_TYPES.includes(file.type) ||
+    ((!file.type || file.type === 'application/octet-stream') &&
+      HEIF_EXTENSIONS.some(extension => file.name.toLowerCase().endsWith(extension)))
+  );
+}
+
+export function isSupportedImageFile(file: File): boolean {
+  return SUPPORTED_IMAGE_TYPES.includes(file.type) || isHeifImage(file);
 }

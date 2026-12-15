@@ -1,33 +1,30 @@
 'use client';
 
 import type { NodeViewProps } from '@tiptap/react';
-import { NodeViewWrapper, useEditorState } from '@tiptap/react';
+import { NodeViewWrapper } from '@tiptap/react';
 import { useEffect, useState } from 'react';
-
 import { resolveEditorImageSrc } from './image-preview-store';
+import { useEditorEditable } from './use-editor-editable';
 
-/**
- * Renders an image with its caption (the `alt`) shown below it — mirroring the
- * read-view <Image> so editing is WYSIWYG. While the editor is editable the
- * caption is an inline input that writes back to `alt`; markdown serialisation
- * stays `![alt](src)`, so the caption round-trips. Read-only shows static text.
- */
 export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps) {
   const src = typeof node.attrs.src === 'string' ? node.attrs.src : '';
   const alt = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
-  const editable = useEditorState({ editor, selector: ({ editor: e }) => e?.isEditable ?? false });
+  const label = node.attrs.caption ?? alt;
+  const editable = useEditorEditable(editor);
 
   // Decouple the input from the node attr so per-keystroke updates don't reset
   // the caret; resync when the attr changes externally (undo, mode switch).
-  const [caption, setCaption] = useState(alt);
+  const [caption, setCaption] = useState(label);
   useEffect(() => {
-    setCaption(alt);
-  }, [alt]);
+    setCaption(label);
+  }, [label]);
 
   return (
     <NodeViewWrapper as="figure" className="fz-editor-figure">
-      {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
-      <img src={resolveEditorImageSrc(src)} alt={alt} draggable={false} />
+      <span data-photo-frame className="relative block max-w-full">
+        {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
+        <img src={resolveEditorImageSrc(src)} alt={alt} draggable={false} />
+      </span>
       {editable ? (
         <input
           className="fz-editor-figcaption"
@@ -37,11 +34,13 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
           onMouseDown={event => event.stopPropagation()}
           onChange={event => {
             setCaption(event.target.value);
-            updateAttributes({ alt: event.target.value });
+            updateAttributes({
+              [node.attrs.caption == null ? 'alt' : 'caption']: event.target.value,
+            });
           }}
         />
-      ) : alt ? (
-        <figcaption className="fz-editor-figcaption">{alt}</figcaption>
+      ) : label ? (
+        <figcaption className="fz-editor-figcaption">{label}</figcaption>
       ) : null}
     </NodeViewWrapper>
   );

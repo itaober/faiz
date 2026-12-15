@@ -3,16 +3,18 @@
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
 import { PlusIcon, XIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import ImageGallery from '@/components/image-gallery';
 import { cn } from '@/lib/utils';
 import type { MdxImageGalleryItem } from '@/lib/utils/editor-image';
-import { SUPPORTED_IMAGE_TYPES } from '@/lib/utils/image';
+import { IMAGE_FILE_ACCEPT } from '@/lib/utils/image';
 
+import { galleryIndex, markGalleryChange } from './gallery-selection';
 import { getGalleryStaging } from './gallery-staging-store';
 import { parseGalleryImages } from './image-gallery-extension';
 import { resolveEditorImageSrc } from './image-preview-store';
+import { useEditorEditable } from './use-editor-editable';
 
 /**
  * Editor view for the `imageGallery` node — a "large image + filmstrip" layout
@@ -30,29 +32,23 @@ export function ImageGalleryNodeView({
   const images = parseGalleryImages(node.attrs.images);
   const count = images.length;
 
-  // Track editability so preview mode (read-only) hides the editing affordances
-  // and matches the read view. `setEditable` emits "update", which `useEditorState`
-  // doesn't reliably re-run on, so subscribe to the editor event directly.
-  const [editable, setEditable] = useState(() => editor.isEditable);
-  useEffect(() => {
-    const sync = () => setEditable(editor.isEditable);
-    sync();
-    editor.on('update', sync);
-    return () => {
-      editor.off('update', sync);
-    };
-  }, [editor]);
-
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const editable = useEditorEditable(editor);
+  const [selection, setSelection] = useState(() => ({ node, index: galleryIndex(node) }));
   const fileInputId = useId();
   const dragIndexRef = useRef<number | null>(null);
 
-  const safeIndex = Math.min(selectedIndex, Math.max(0, count - 1));
-  useEffect(() => {
-    if (selectedIndex !== safeIndex) {
-      setSelectedIndex(safeIndex);
-    }
-  }, [safeIndex, selectedIndex]);
+  const safeIndex = galleryIndex(node, selection);
+  if (node !== selection.node) setSelection({ node, index: safeIndex });
+  useLayoutEffect(() => {
+    // Undo restores the previous immutable node and its last displayed photo.
+    markGalleryChange(node, { selected: safeIndex });
+  }, [node, safeIndex]);
+
+  const showImage = (index: number) => {
+    const pos = getPos();
+    const live = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+    if (live?.type === node.type) setSelection({ node: live, index });
+  };
 
   if (count === 0) {
     return null;
@@ -67,7 +63,7 @@ export function ImageGalleryNodeView({
             return {
               src: resolveEditorImageSrc(image.src),
               alt: label || 'Content image',
-              caption: label || undefined,
+              caption: image.caption || label || undefined,
             };
           })}
           layout="post"
@@ -77,13 +73,17 @@ export function ImageGalleryNodeView({
   }
 
   const selected = images[safeIndex];
-  const caption = selected.alt ?? '';
+  const caption = selected.caption ?? selected.alt ?? '';
 
   const setImages = (next: MdxImageGalleryItem[]) => updateAttributes({ images: next });
 
   const updateCaption = (value: string) =>
     setImages(
-      images.map((image, index) => (index === safeIndex ? { ...image, alt: value } : image)),
+      images.map((image, index) =>
+        index === safeIndex
+          ? { ...image, [image.caption == null ? 'alt' : 'caption']: value }
+          : image,
+      ),
     );
 
   const collapseToImage = (image: MdxImageGalleryItem) => {
@@ -96,7 +96,7 @@ export function ImageGalleryNodeView({
       .focus()
       .insertContentAt(
         { from: pos, to: pos + node.nodeSize },
-        { type: 'image', attrs: { src: image.src, alt: image.alt ?? '' } },
+        { type: 'image', attrs: { ...image, alt: image.alt ?? '' } },
       )
       .run();
   };
@@ -113,7 +113,7 @@ export function ImageGalleryNodeView({
       return;
     }
     setImages(next);
-    setSelectedIndex(current => Math.min(current, next.length - 1));
+    showImage(Math.min(safeIndex > index ? safeIndex - 1 : safeIndex, next.length - 1));
   };
 
   const reorder = (from: number, to: number) => {
@@ -124,33 +124,24 @@ export function ImageGalleryNodeView({
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     setImages(next);
-    setSelectedIndex(to);
+    showImage(to);
   };
 
   const addFiles = async (files: File[]) => {
-    if (!files.length) {
-      return;
-    }
-    const stageFiles = getGalleryStaging(editor);
-    const staged = stageFiles ? await stageFiles(files) : [];
-    // Staging takes seconds; captions, order or removals made meanwhile live only in the doc.
-    const pos = getPos();
-    const live = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;
-    if (!staged.length || live?.type !== node.type) {
-      return;
-    }
-    const current = parseGalleryImages(live.attrs.images);
-    setImages([...current, ...staged]);
-    setSelectedIndex(current.length);
+    const firstAdded = await getGalleryStaging(editor)?.(files, getPos);
+    if (firstAdded !== undefined) showImage(firstAdded);
   };
 
   return (
     <NodeViewWrapper className="fz-gallery not-prose my-4 flex flex-col items-center">
-      <div className="relative aspect-square w-full max-w-xl overflow-hidden rounded-md bg-[var(--fz-image-frame)] md:rounded-lg">
+      <div
+        data-photo-frame
+        className="relative aspect-square w-full max-w-xl overflow-hidden rounded-md bg-[var(--fz-image-frame)] md:rounded-lg"
+      >
         {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
         <img
           src={resolveEditorImageSrc(selected.src)}
-          alt={caption}
+          alt={selected.alt || caption}
           draggable={false}
           className="absolute inset-0 h-full w-full object-contain"
         />
@@ -177,8 +168,10 @@ export function ImageGalleryNodeView({
           <div
             key={image.src}
             data-gallery-interactive
-            draggable
+            data-photo-thumb={index}
+            draggable={Boolean(node.type.spec.draggable)}
             onDragStart={event => {
+              if (!node.type.spec.draggable) return;
               dragIndexRef.current = index;
               event.dataTransfer.effectAllowed = 'move';
             }}
@@ -188,10 +181,10 @@ export function ImageGalleryNodeView({
               }
             }}
             onDrop={event => {
-              event.preventDefault();
               const from = dragIndexRef.current;
               dragIndexRef.current = null;
               if (from !== null) {
+                event.preventDefault();
                 reorder(from, index);
               }
             }}
@@ -200,7 +193,7 @@ export function ImageGalleryNodeView({
             <button
               type="button"
               onMouseDown={event => event.stopPropagation()}
-              onClick={() => setSelectedIndex(index)}
+              onClick={() => showImage(index)}
               className={cn(
                 'focus-ring relative block size-12 overflow-hidden rounded-md bg-[var(--fz-image-frame)] transition md:size-14',
                 index === safeIndex ? 'opacity-100' : 'opacity-50 hover:opacity-90',
@@ -241,7 +234,7 @@ export function ImageGalleryNodeView({
         <input
           id={fileInputId}
           type="file"
-          accept={SUPPORTED_IMAGE_TYPES.join(',')}
+          accept={IMAGE_FILE_ACCEPT}
           multiple
           className="hidden"
           aria-label="Add images to gallery"

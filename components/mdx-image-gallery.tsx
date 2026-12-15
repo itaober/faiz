@@ -26,7 +26,7 @@ const toGalleryImage = async (
   return {
     src: resolveAssetSrc(stored),
     alt: label || 'Content image',
-    caption: label || undefined,
+    caption: caption || label || undefined,
     width: meta?.width,
     height: meta?.height,
     blurDataURL: meta?.blurDataURL,

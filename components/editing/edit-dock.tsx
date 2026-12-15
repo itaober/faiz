@@ -1,12 +1,15 @@
 'use client';
 
 import { AnimatePresence } from 'motion/react';
+import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { useEditMode } from '@/components/edit-mode-context';
 
-import ActionBar, { type ActionBarSession } from './action-bar';
+import type { ActionBarSession } from './action-bar';
 import { EditSessionContext } from './edit-session';
+
+const ActionBar = dynamic(() => import('./action-bar'), { ssr: false });
 
 /**
  * Hosts a single ActionBar instance shared by every editing surface. Surfaces

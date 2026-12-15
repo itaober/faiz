@@ -6,17 +6,10 @@ import {
   mdxToEditorMarkdown,
   transformOutsideMdxBlocks,
 } from '../lib/mdx-editing.ts';
-import {
-  escapeMdxAttribute,
-  groupConsecutiveMdxImages,
-  mdxImagesToMarkdown,
-  normalizeEditorImageMarkup,
-  unescapeMdxAttribute,
-} from '../lib/utils/editor-image.ts';
+import { mdxImagesToMarkdown, preparePhotoMarkup, singlePhotoMarkup } from '../lib/post-images.ts';
 
-// Every save runs the editor's markdown through normalizeEditorImageMarkup, and
-// opening the editor runs the stored MDX back through mdxImagesToMarkdown. Both
-// directions have to be stable, or stored posts drift a little on each save.
+const normalizeEditorImageMarkup = md => preparePhotoMarkup(md, 'preserve');
+const groupConsecutiveMdxImages = md => preparePhotoMarkup(md, 'legacy');
 
 test('markdown images survive a round trip to MDX and back', () => {
   const markdown = '![a cat](assets/posts/cat.webp)';
@@ -50,7 +43,11 @@ test('escape and unescape are inverses, with the ampersand entity decoded last',
     '"&"',
     'a <b /> &lt;',
   ]) {
-    assert.equal(unescapeMdxAttribute(escapeMdxAttribute(value)), value, value);
+    assert.equal(
+      mdxImagesToMarkdown(singlePhotoMarkup({ src: 'x', alt: value })),
+      `![${value}](x)`,
+      value,
+    );
   }
 });
 
@@ -96,7 +93,7 @@ test('images separated by prose or another component stay separate', () => {
     '<Tweet id="123" />',
     '',
     '<Image src="assets/posts/three.webp" alt="three" />',
-  ].join('\\n');
+  ].join('\n');
 
   const grouped = groupConsecutiveMdxImages(source);
 

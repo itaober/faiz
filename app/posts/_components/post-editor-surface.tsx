@@ -3,7 +3,7 @@
 import dayjs from 'dayjs';
 import { CalendarIcon, PinIcon, Trash2Icon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import PostTitle from '@/app/_components/post-title';
 import { useEditMode } from '@/components/edit-mode-context';
 import type { ActionBarTool, EditViewMode } from '@/components/editing/action-bar';
@@ -22,19 +22,11 @@ import {
 } from '@/lib/actions/edit-post';
 import type { PostMeta } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
-import {
-  markdownTodoListsToMdx,
-  mdxToEditorMarkdown,
-  transformOutsideMdxBlocks,
-} from '@/lib/mdx-editing';
+import { markdownTodoListsToMdx, mdxToEditorMarkdown } from '@/lib/mdx-editing';
+import { preparePhotoMarkup } from '@/lib/post-images';
 import { unwrapActionResult } from '@/lib/types/action-result';
 import { cn } from '@/lib/utils';
-import {
-  groupConsecutiveMdxImages,
-  mergeByKey,
-  normalizeEditorImageMarkup,
-  type StagedEditorImage,
-} from '@/lib/utils/editor-image';
+import { mergeByKey, type StagedEditorImage } from '@/lib/utils/editor-image';
 
 interface IPostEditorSurfaceProps {
   post?: PostMeta;
@@ -92,14 +84,22 @@ export default function PostEditorSurface({
   const [pinned, setPinned] = useState(Boolean(post?.pinned));
   const [createdDate, setCreatedDate] = useState(formatPostDateInput(post?.createdTime));
   // Checkboxes (<TodoList>/<CheckboxRoot>) edit as markdown task lists, like pages.
-  const [content, setContent] = useState(() => mdxToEditorMarkdown(initialContent ?? ''));
+  const [content, setContent] = useState(() =>
+    mdxToEditorMarkdown(preparePhotoMarkup(initialContent ?? '', 'legacy')),
+  );
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
   const postDateInputRef = useRef<HTMLInputElement>(null);
 
   const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
   const uploadEntityId = slug;
-  const isSaveDisabled = isSubmitting || !title.trim() || !content.trim();
+  const [processingPhotos, setProcessingPhotos] = useState(false);
+  const processingRef = useRef(false);
+  const updateProcessing = useCallback((busy: boolean) => {
+    processingRef.current = busy;
+    setProcessingPhotos(busy);
+  }, []);
+  const isSaveDisabled = processingPhotos || isSubmitting || !title.trim() || !content.trim();
   const isPreview = mode === 'preview';
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
@@ -119,12 +119,8 @@ export default function PostEditorSurface({
   };
 
   const handleSubmit = () => {
-    // Convert task lists back to MDX (<TodoList>) before saving; the server still
-    // normalises images (![](…) → <Image>). Consecutive post images are grouped
-    // into an ImageGallery for read mode, then expanded back to images when edited.
-    const mdxContent = transformOutsideMdxBlocks(markdownTodoListsToMdx(content), segment =>
-      groupConsecutiveMdxImages(normalizeEditorImageMarkup(segment)),
-    );
+    if (processingRef.current || isSubmitting) return;
+    const mdxContent = markdownTodoListsToMdx(preparePhotoMarkup(content, 'edit'));
     submit<IPostSaveResult | undefined>({
       loading: isEdit ? 'Updating...' : 'Publishing...',
       success: isEdit ? 'Post updated' : 'Post published',
@@ -255,9 +251,16 @@ export default function PostEditorSurface({
     isSignedIn,
     onSignIn: () => setSettingsOpen(true),
     mode,
-    onModeChange: setMode,
+    onModeChange:
+      processingPhotos || isSubmitting
+        ? undefined
+        : next => {
+            if (!processingRef.current) setMode(next);
+          },
     tools,
-    onExit,
+    onExit: () => {
+      if (!processingRef.current && !isSubmitting) onExit();
+    },
     onSave: handleSubmit,
     saveLabel: isEdit ? 'Save' : 'Publish',
     saveDisabled: isSaveDisabled,
@@ -300,6 +303,8 @@ export default function PostEditorSurface({
         editorClassName="site-prose-editor-content"
         minHeightClassName={content.trim() ? 'min-h-0' : 'min-h-40'}
         autoFocus={!isEdit}
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         onImagesStaged={images =>
           setStagedImages(previous => mergeByKey(previous, images, image => image))
         }

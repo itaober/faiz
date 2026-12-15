@@ -1,16 +1,9 @@
 import type { Editor } from '@tiptap/core';
 
-import type { MdxImageGalleryItem } from '@/lib/utils/editor-image';
+type AppendFiles = (files: File[], getPos: () => number | undefined) => Promise<number | undefined>;
 
-type StageFiles = (files: File[]) => Promise<MdxImageGalleryItem[]>;
-
-// Bridges the gallery node view to the editor's staging pipeline (mirrors
-// image-preview-store): the editor registers the live closure, the node view
-// reads it when its "add" button stages more files.
-const registry = new WeakMap<Editor, StageFiles>();
-
-export const registerGalleryStaging = (editor: Editor, stageFiles: StageFiles) => {
-  registry.set(editor, stageFiles);
+const registry = new WeakMap<Editor, AppendFiles>();
+export const registerGalleryStaging = (editor: Editor, appendFiles: AppendFiles) => {
+  registry.set(editor, appendFiles);
 };
-
-export const getGalleryStaging = (editor: Editor): StageFiles | undefined => registry.get(editor);
+export const getGalleryStaging = (editor: Editor) => registry.get(editor);

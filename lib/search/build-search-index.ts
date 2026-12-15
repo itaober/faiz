@@ -3,7 +3,7 @@ import { getPostListInfo, getRecordsInfo } from '@/lib/data/data';
 import { getAboutMDX, getLinesMDX, getPostMDX } from '@/lib/data/mdx';
 import { getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown, unescapeMarkdown } from '@/lib/mdx-editing';
-import { mdxImagesToMarkdown } from '@/lib/utils/editor-image';
+import { mdxImagesToMarkdown } from '@/lib/post-images';
 
 import type { SearchDoc } from './types';
 
@@ -17,7 +17,7 @@ const toSearchText = (markdown?: string) => {
   const text = md
     .replace(/```[\s\S]*?```/g, ' ') // fenced code
     .replace(/`[^`]*`/g, ' ') // inline code
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // image → alt
+    .replace(/!\[((?:\\.|[^\\\]\n])*)\]\([^)]*\)/g, '$1') // image → alt
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // link → text
     .replace(/<[^>]+>/g, ' ') // residual tags
     .replace(/(?:^|\n)[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]*)?/g, ' ') // list / task markers

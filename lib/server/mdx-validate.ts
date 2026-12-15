@@ -3,7 +3,7 @@ import { serialize } from 'next-mdx-remote/serialize';
 // Relative + explicit extension so tests/ can import this under bare Node.
 import { InvalidMdxError } from '../errors.ts';
 import { mdxErrorLine, parseMdx } from '../mdx-editing.ts';
-import { toRenderableMdx } from '../utils/editor-image.ts';
+import { preparePhotoMarkup } from '../post-images.ts';
 
 const parseError = (source: string) => {
   try {
@@ -53,7 +53,7 @@ const failingLine = (source: string) => {
  * the text is prepared as that view prepares it and compiled with its options.
  */
 export const assertCompilableMdx = async (content: string) => {
-  const source = toRenderableMdx(content);
+  const source = preparePhotoMarkup(content, 'legacy');
   try {
     await serialize(source, { blockJS: false, blockDangerousJS: true });
   } catch {

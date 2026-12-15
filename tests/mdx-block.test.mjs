@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Node } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -8,23 +9,23 @@ import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 import { serialize } from 'next-mdx-remote/serialize';
 
-import { MdxBlockBase, mdxBlockLabel, separateInListItem } from '../lib/mdx-block.ts';
+import {
+  MdxBlockBase,
+  mdxBlockLabel,
+  parsePostBlock,
+  separateInListItem,
+} from '../lib/mdx-block.ts';
 import {
   loadAcorn,
   markdownTodoListsToMdx,
   mdxToEditorMarkdown,
   readEditedBlock,
   readMdxPreview,
-  transformOutsideMdxBlocks,
 } from '../lib/mdx-editing.ts';
+import { postGalleryConfig, postImageConfig } from '../lib/post-image-extensions.ts';
+import { galleryMarkup, mdxImagesToMarkdown, preparePhotoMarkup } from '../lib/post-images.ts';
 import { assertCompilableMdx } from '../lib/server/mdx-validate.ts';
-import {
-  formatMarkdownGallery,
-  formatMarkdownImage,
-  groupConsecutiveMdxImages,
-  mdxImagesToMarkdown,
-  normalizeEditorImageMarkup,
-} from '../lib/utils/editor-image.ts';
+import { formatMarkdownImage } from '../lib/utils/editor-image.ts';
 
 // The editor's markdown setup without a DOM: the extensions of components/editing/tiptap-editor.tsx
 // that read or write markdown, StagedImage reduced to its markdown override.
@@ -48,20 +49,34 @@ const manager = new MarkdownManager({
   ],
 });
 
-// Load: the surface's draft (page/post), then the editor's image step. Save: the surface's
-// conversion (posts also group images), then the server's image normalisation.
-const load = mdx =>
-  manager.parse(transformOutsideMdxBlocks(mdxToEditorMarkdown(mdx), mdxImagesToMarkdown));
-const server = content =>
-  `${transformOutsideMdxBlocks(content, normalizeEditorImageMarkup).trimEnd()}\n`;
+const postManager = new MarkdownManager({
+  extensions: [
+    StarterKit,
+    Image.extend(postImageConfig),
+    Node.create({
+      name: 'imageGallery',
+      group: 'block',
+      atom: true,
+      addAttributes: () => ({ images: { default: [] } }),
+      ...postGalleryConfig,
+    }),
+    MdxBlockBase.extend({ parseMarkdown: parsePostBlock }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+  ],
+});
+const load = mdx => manager.parse(mdxImagesToMarkdown(mdxToEditorMarkdown(mdx)));
+const server = content => `${preparePhotoMarkup(content, 'preserve').trimEnd()}\n`;
 const savePage = markdown => server(markdownTodoListsToMdx(markdown));
-const savePost = markdown =>
-  server(
-    transformOutsideMdxBlocks(markdownTodoListsToMdx(markdown), segment =>
-      groupConsecutiveMdxImages(normalizeEditorImageMarkup(segment)),
-    ),
-  );
-const cycle = (mdx, save) => save(manager.serialize(load(mdx)));
+const savePost = markdown => server(markdownTodoListsToMdx(preparePhotoMarkup(markdown, 'edit')));
+const cycle = (mdx, save) =>
+  save === savePost
+    ? save(
+        postManager.serialize(
+          postManager.parse(mdxToEditorMarkdown(preparePhotoMarkup(mdx, 'legacy'))),
+        ),
+      )
+    : save(manager.serialize(load(mdx)));
 
 const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const blocks = doc => doc.content.filter(node => node.type === 'mdxBlock');
@@ -179,7 +194,7 @@ test('an image or a component under a bullet stays in the item across saves', ()
   const post = '- item\n\n  <Image src="a.webp" alt="A" />\n\n- next\n\n  <Tweet id="1" />\n';
   const once = cycle(post, savePost);
   assert.equal(cycle(once, savePost), once);
-  assert.match(once, /\n {2}<Image src="a.webp" alt="A" \/>\n/);
+  assert.match(once, /\n {2}<Image src="a.webp" alt="A" standalone \/>\n/);
   assert.match(once, /\n {2}<Tweet id="1" \/>\n/);
 });
 
@@ -558,17 +573,16 @@ test('a pasted image or gallery alt cannot open a JSX line in the saved MDX', as
   const alt = 'x]\n<Evil onClick={x}';
   const doc = { type: 'doc', content: [{ type: 'image', attrs: { src: 'a b).webp', alt } }] };
   const page = savePage(manager.serialize(doc));
-  assert.equal(page, '<Image src="a%20b%29.webp" alt="x] <Evil onClick={x}" />\n');
+  assert.equal(page, '<Image src="a%20b%29.webp" alt="x] &lt;Evil onClick={x}" />\n');
   const gallery = savePost(
-    formatMarkdownGallery([
+    galleryMarkup([
       { src: 'a.webp', alt },
       { src: 'b.webp', alt: 'B' },
     ]),
   );
-  assert.equal(
-    gallery,
-    '<ImageGallery images={[{"src":"a.webp","alt":"x] <Evil onClick={x}"},{"src":"b.webp","alt":"B"}]} />\n',
-  );
+  const [node] = postManager.parse(gallery).content;
+  assert.equal(node.type, 'imageGallery');
+  assert.equal(node.attrs.images[0].alt, alt);
   await assertCompilableMdx(page);
   await assertCompilableMdx(gallery);
 });

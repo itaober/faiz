@@ -17,7 +17,7 @@ import {
   deleteRecordAction,
   updateRecordAction,
 } from '@/lib/actions/edit-record';
-import { SUPPORTED_IMAGE_TYPES } from '@/lib/constants/image';
+import { IMAGE_FILE_ACCEPT, isHeifImage } from '@/lib/constants/image';
 import type { RecordItem } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
 import { unwrapActionResult } from '@/lib/types/action-result';
@@ -224,8 +224,8 @@ export default function RecordsSidePanel({
               onDrop={event => {
                 event.preventDefault();
                 setIsDragging(false);
-                const file = Array.from(event.dataTransfer.files).find(item =>
-                  item.type.startsWith('image/'),
+                const file = Array.from(event.dataTransfer.files).find(
+                  item => item.type.startsWith('image/') || isHeifImage(item),
                 );
                 if (file) {
                   stageCoverFile(file);
@@ -400,7 +400,7 @@ export default function RecordsSidePanel({
           <input
             ref={coverInputRef}
             type="file"
-            accept={SUPPORTED_IMAGE_TYPES.join(',')}
+            accept={IMAGE_FILE_ACCEPT}
             className="hidden"
             aria-label="Record cover file"
             onChange={event => {
