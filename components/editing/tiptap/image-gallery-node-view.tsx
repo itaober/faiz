@@ -13,7 +13,7 @@ import { IMAGE_FILE_ACCEPT } from '@/lib/utils/image';
 import { galleryIndex, markGalleryChange } from './gallery-selection';
 import { getGalleryStaging } from './gallery-staging-store';
 import { parseGalleryImages } from './image-gallery-extension';
-import { resolveEditorImageSrc } from './image-preview-store';
+import { resolveEditorImageSrc, resolveEditorThumbnailSrc } from './image-preview-store';
 import { PhotoCaptionInput } from './photo-caption-input';
 import { useEditorEditable } from './use-editor-editable';
 
@@ -206,9 +206,11 @@ export function ImageGalleryNodeView({
             >
               {/* biome-ignore lint/performance/noImgElement: editor thumbnail; src may be a local blob: URL */}
               <img
-                src={resolveEditorImageSrc(image.src)}
+                src={resolveEditorThumbnailSrc(image.src)}
                 alt=""
                 draggable={false}
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-contain"
               />
             </button>
