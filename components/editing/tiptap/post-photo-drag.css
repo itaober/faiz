@@ -56,6 +56,9 @@
     border-radius: var(--fz-radius-md);
     box-shadow: var(--fz-shadow-md);
   }
+  body:has(> .fz-photo-ghost) .fz-actionbar {
+    visibility: hidden;
+  }
   [data-post-photos] .node-image [data-photo-frame] {
     border-radius: var(--fz-radius-md);
   }

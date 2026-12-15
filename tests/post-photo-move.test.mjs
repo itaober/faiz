@@ -12,6 +12,7 @@ import { movePhoto } from '../components/editing/tiptap/photo-move.ts';
 import { photoDropPosition } from '../components/editing/tiptap/post-photo-drag.ts';
 import {
   cssMilliseconds,
+  photoScroll,
   reorderOffsets,
   thumbnailDestination,
   thumbnailRowIntent,
@@ -363,11 +364,11 @@ test('shallow diagonals and horizontal reversals stay in the row until a clear v
   }
 });
 
-test('holding the strip edge travels equally far at 60, 120 and 144 Hz and stops on release', () => {
-  for (const hz of [60, 120, 144]) {
-    let now = 0;
-    let pending = null;
-    const viewport = {
+function frameClock() {
+  let now = 0;
+  let pending = null;
+  return {
+    viewport: {
       performance: { now: () => now },
       requestAnimationFrame(callback) {
         pending = callback;
@@ -376,20 +377,32 @@ test('holding the strip edge travels equally far at 60, 120 and 144 Hz and stops
       cancelAnimationFrame() {
         pending = null;
       },
-    };
+    },
+    scheduled: () => pending !== null,
+    tick(time) {
+      now = time;
+      const callback = pending;
+      pending = null;
+      callback?.(now);
+    },
+  };
+}
+
+test('holding the strip edge travels equally far at 60, 120 and 144 Hz and stops on release', () => {
+  for (const hz of [60, 120, 144]) {
+    const clock = frameClock();
     const strip = {
-      ownerDocument: { defaultView: viewport },
+      ownerDocument: { defaultView: clock.viewport },
       clientWidth: 360,
       scrollWidth: 1700,
       scrollLeft: 300,
     };
     const scroll = thumbnailScroll(strip);
     function hold(speed) {
-      const start = now;
+      const start = clock.viewport.performance.now();
       for (let i = 1; i <= hz; i++) {
         scroll(speed);
-        now = start + (1000 * i) / hz;
-        pending(now);
+        clock.tick(start + (1000 * i) / hz);
       }
     }
     hold(480);
@@ -397,8 +410,29 @@ test('holding the strip edge travels equally far at 60, 120 and 144 Hz and stops
     hold(-60);
     assert.ok(Math.abs(strip.scrollLeft - 720) <= 1);
     scroll(0);
-    assert.equal(pending, null);
+    assert.equal(clock.scheduled(), false);
   }
+});
+
+test('reaching a scroll boundary stops the frames and permits an immediate reversal or cancel', () => {
+  const clock = frameClock();
+  let position = 9;
+  const scroll = photoScroll(clock.viewport, pixels => {
+    position = Math.max(0, Math.min(11, position + pixels));
+    return position > 0 && position < 11;
+  });
+  scroll(480);
+  clock.tick(10);
+  assert.equal(position, 11);
+  assert.equal(clock.scheduled(), false);
+  scroll(-480);
+  clock.tick(17);
+  assert.equal(position, 8);
+  assert.equal(clock.scheduled(), true);
+  scroll(0);
+  clock.tick(32);
+  assert.equal(position, 8);
+  assert.equal(clock.scheduled(), false);
 });
 
 test('photo motion keeps the same duration after CSS minification', () => {

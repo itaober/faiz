@@ -65,8 +65,7 @@ export function thumbnailRowIntent(grab: Point, bounds: Pick<DOMRect, 'top' | 'b
   };
 }
 
-export function thumbnailScroll(strip: HTMLElement) {
-  const viewport = strip.ownerDocument.defaultView ?? window;
+export function photoScroll(viewport: Window, advance: (pixels: number) => boolean) {
   let frame = 0;
   let speed = 0;
   let last = 0;
@@ -77,10 +76,8 @@ export function thumbnailScroll(strip: HTMLElement) {
     const pixels = Math.trunc(travel);
     fraction = travel - pixels;
     last = now;
-    strip.scrollLeft += pixels;
-    const atEnd =
-      speed < 0 ? strip.scrollLeft <= 0 : strip.scrollLeft >= strip.scrollWidth - strip.clientWidth;
-    frame = atEnd ? 0 : viewport.requestAnimationFrame(tick);
+    const canContinue = !pixels || advance(pixels);
+    frame = canContinue ? viewport.requestAnimationFrame(tick) : 0;
   }
 
   return (pixelsPerSecond: number) => {
@@ -94,6 +91,15 @@ export function thumbnailScroll(strip: HTMLElement) {
       frame = viewport.requestAnimationFrame(tick);
     }
   };
+}
+
+export function thumbnailScroll(strip: HTMLElement) {
+  return photoScroll(strip.ownerDocument.defaultView ?? window, pixels => {
+    strip.scrollLeft += pixels;
+    return pixels < 0
+      ? strip.scrollLeft > 0
+      : strip.scrollLeft < strip.scrollWidth - strip.clientWidth;
+  });
 }
 
 export function cssMilliseconds(time: string) {
