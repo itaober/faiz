@@ -32,7 +32,7 @@ interface IRowPagingOptions {
   shown: number;
   count: number;
   /** What the picture at `shown` previews: names the thumbnail the preview flies home to. */
-  shownSrc: string;
+  sourceKey: string;
   /** Whether the row can be paged right now: the preview is open and has more than one picture. */
   active: boolean;
   onIndexChange?: (index: number) => void;
@@ -51,7 +51,7 @@ interface IRowPagingOptions {
 export const useRowPaging = ({
   shown,
   count,
-  shownSrc,
+  sourceKey,
   active,
   onIndexChange,
   dialogRef,
@@ -197,7 +197,7 @@ export const useRowPaging = ({
     if (from === shown || phaseRef.current !== 'open' || !track) {
       return;
     }
-    retargetSource(shownSrc);
+    retargetSource(sourceKey);
     // An arrow that has run out of pictures hides, and would take the focus with it.
     if (dialogRef.current?.querySelector('[aria-hidden="true"]:focus')) {
       closeButtonRef.current?.focus({ preventScroll: true });
@@ -226,7 +226,7 @@ export const useRowPaging = ({
     phaseRef,
     retargetSource,
     shown,
-    shownSrc,
+    sourceKey,
   ]);
 
   useEffect(() => {

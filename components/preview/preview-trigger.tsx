@@ -32,6 +32,7 @@ interface IPreviewTriggerProps {
   as?: 'div' | 'span';
   contained?: boolean;
   previewSrc?: string;
+  sourceKey?: string;
   onOpen?: () => void;
 }
 
@@ -43,6 +44,7 @@ export const PreviewTrigger = ({
   as = 'div',
   contained = false,
   previewSrc,
+  sourceKey = previewSrc,
   onOpen,
 }: IPreviewTriggerProps) => {
   const {
@@ -108,15 +110,15 @@ export const PreviewTrigger = ({
   }, [previewSrc]);
 
   useEffect(() => {
-    if (!previewSrc || !mediaRef.current || !buttonRef.current) {
+    if (!sourceKey || !mediaRef.current || !buttonRef.current) {
       return;
     }
-    return registerSource(previewSrc, {
+    return registerSource(sourceKey, {
       media: mediaRef.current,
       button: buttonRef.current,
       describe: describeSource,
     });
-  }, [describeSource, previewSrc, registerSource]);
+  }, [describeSource, sourceKey, registerSource]);
 
   const mediaStyle = contained
     ? sourceAspectRatio >= 1

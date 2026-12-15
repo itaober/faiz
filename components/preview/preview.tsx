@@ -38,18 +38,18 @@ export const Preview = ({ children }: IPreviewProps) => {
     });
   }, []);
   const sourcesRef = useRef(new Map<string, IPreviewSource>());
-  const registerSource = useCallback((src: string, source: IPreviewSource) => {
-    sourcesRef.current.set(src, source);
+  const registerSource = useCallback((sourceKey: string, source: IPreviewSource) => {
+    sourcesRef.current.set(sourceKey, source);
     return () => {
-      if (sourcesRef.current.get(src) === source) {
-        sourcesRef.current.delete(src);
+      if (sourcesRef.current.get(sourceKey) === source) {
+        sourcesRef.current.delete(sourceKey);
       }
     };
   }, []);
   // Paging while open moves "home" to the cell of the image now shown, so closing flies it back
   // into its own cell instead of shrinking it into the one that was first opened.
-  const retargetSource = useCallback((src: string) => {
-    const source = sourcesRef.current.get(src);
+  const retargetSource = useCallback((sourceKey: string) => {
+    const source = sourcesRef.current.get(sourceKey);
     if (!source || phaseRef.current !== 'open') {
       return;
     }

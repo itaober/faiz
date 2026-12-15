@@ -15,7 +15,6 @@ import type { IPreviewRect } from '@/components/preview/context';
 import { toPreviewRect } from '@/components/preview/geometry';
 import { PREVIEW_DURATION_MS, PREVIEW_EASING } from '@/components/preview/spring';
 import { cn } from '@/lib/utils';
-import { photoKeys } from '@/lib/utils/editor-image';
 
 import { type GalleryImage, getRatio, MAX_RATIO, MIN_RATIO } from './sizing.ts';
 
@@ -60,6 +59,7 @@ export interface ImageStripHandle {
 interface ImageStripProps {
   ref: Ref<ImageStripHandle>;
   items: GalleryImage[];
+  sourceKeys: string[];
   /** Centers a strip that is narrower than its column. */
   center: boolean;
   /** Draws one image. `fill` is the part of the strip's slot it takes, for `sizes`. */
@@ -80,7 +80,14 @@ interface ImageStripProps {
  * it, so nothing reflows as images load: narrower ones follow their own shape at that height,
  * wider ones crop to the same width.
  */
-export default function ImageStrip({ ref, items, center, renderImage, onOpen }: ImageStripProps) {
+export default function ImageStrip({
+  ref,
+  items,
+  sourceKeys,
+  center,
+  renderImage,
+  onOpen,
+}: ImageStripProps) {
   const scrollerRef = useRef<HTMLSpanElement | null>(null);
   // The shape most of the strip's images have (the median), which its height follows from.
   const stripRatio = items
@@ -176,7 +183,6 @@ export default function ImageStrip({ ref, items, center, renderImage, onOpen }: 
     }
   };
 
-  const keys = photoKeys(items);
   return (
     <span
       className="group/strip relative block"
@@ -201,7 +207,7 @@ export default function ImageStrip({ ref, items, center, renderImage, onOpen }: 
           const ratio = getRatio(item);
           return (
             <span
-              key={keys[itemIndex]}
+              key={sourceKeys[itemIndex]}
               className={cn(
                 'block max-w-(--strip-slot-w) shrink-0 snap-start',
                 center && 'first:ms-auto last:me-auto',
@@ -210,6 +216,7 @@ export default function ImageStrip({ ref, items, center, renderImage, onOpen }: 
               <PreviewTrigger
                 as="span"
                 previewSrc={item.src}
+                sourceKey={sourceKeys[itemIndex]}
                 onOpen={() => onOpen(itemIndex)}
                 ariaLabel={`Open ${item.alt}`}
                 className="block rounded-md md:rounded-lg"
