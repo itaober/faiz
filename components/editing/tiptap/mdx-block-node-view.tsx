@@ -15,14 +15,7 @@ import {
 import ParticleImage from '@/components/particle-image';
 import { ANIMATION } from '@/lib/constants/animation';
 import { mdxBlockLabel } from '@/lib/mdx-block';
-import {
-  type Acorn,
-  type LiteralProps,
-  loadAcorn,
-  type MdxBlock,
-  readEditedBlock,
-  readMdxPreview,
-} from '@/lib/mdx-editing';
+import { type LiteralProps, readEditedBlock, readMdxPreview } from '@/lib/mdx-editing';
 import { cn } from '@/lib/utils';
 
 import { setInvalidDraft } from '../editing-overlays';
@@ -90,31 +83,14 @@ export function MdxBlockNodeView({ node, editor, getPos, updateAttributes }: Nod
     const pos = getPos();
     if (refocus && typeof pos === 'number') editor.chain().focus().setNodeSelection(pos).run();
   };
-  // The block to keep: the original when unchanged, else the draft if it is still one block.
-  const readDraft = (next: string, acorn?: Acorn) =>
-    next === source.trim() ? { name, source } : readEditedBlock(next, source, acorn);
-  const commit = (block: Pick<MdxBlock, 'name' | 'source'>) => {
-    if (block.source !== source) updateAttributes({ name: block.name, source: block.source });
-  };
-  // Applies the draft if it is one block, else shows the error. One the brace reader rejects is
-  // read again with acorn, loaded only then; saves wait meanwhile, and a draft edited since is
-  // left to its next blur or ⌘Enter.
-  const settle = (
-    field: HTMLTextAreaElement,
-    apply: (block: Pick<MdxBlock, 'name' | 'source'>) => void,
-  ) => {
-    const next = field.value.trim();
-    const block = readDraft(next);
-    if (block) return apply(block);
-    setInvalidDraft(id, true);
-    loadAcorn()
-      .then(acorn => readDraft(next, acorn))
-      .catch(() => null)
-      .then(full => {
-        if (closedRef.current || field.value.trim() !== next) return;
-        if (full) apply(full);
-        else markInvalid(true);
-      });
+  const commit = (value: string, refocus: boolean) => {
+    const next = value.trim();
+    if (next !== source.trim()) {
+      const block = readEditedBlock(next, source);
+      if (!block) return markInvalid(true);
+      updateAttributes({ name: block.name, source: block.source });
+    }
+    close(refocus);
   };
 
   // Click and Enter (the extension's shortcut) both open the chip through this one event.
@@ -130,15 +106,7 @@ export function MdxBlockNodeView({ node, editor, getPos, updateAttributes }: Nod
     return () => dom.removeEventListener(OPEN_MDX_BLOCK_EVENT, handleOpen);
   }, [editor, getPos, source]);
 
-  // Unmounting (Exit, Markdown mode) closes the box first, so a pending acorn read can't flag
-  // the draft again or apply it to a node that is gone.
-  useEffect(
-    () => () => {
-      closedRef.current = true;
-      setInvalidDraft(id, false);
-    },
-    [id],
-  );
+  useEffect(() => () => setInvalidDraft(id, false), [id]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -208,10 +176,7 @@ export function MdxBlockNodeView({ node, editor, getPos, updateAttributes }: Nod
                   onBlur={event => {
                     // Switching windows or tabs also blurs; keep the draft for when focus comes back.
                     if (closedRef.current || !document.hasFocus()) return;
-                    settle(event.currentTarget, block => {
-                      commit(block);
-                      close(false);
-                    });
+                    commit(event.currentTarget.value, false);
                   }}
                   onKeyDown={event => {
                     const isApply = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
@@ -225,10 +190,7 @@ export function MdxBlockNodeView({ node, editor, getPos, updateAttributes }: Nod
                       close(true);
                       return;
                     }
-                    settle(event.currentTarget, block => {
-                      commit(block);
-                      close(true);
-                    });
+                    commit(event.currentTarget.value, true);
                   }}
                 />
               ) : preview ? (

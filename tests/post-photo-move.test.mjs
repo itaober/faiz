@@ -336,3 +336,53 @@ test('photo motion keeps the same duration after CSS minification', () => {
   assert.equal(cssMilliseconds(' .16s '), 160);
   assert.equal(cssMilliseconds('0s'), 0);
 });
+
+test('new literal captions and legacy escapes keep their visible text across repeated post saves', () => {
+  const old = String.raw`<Image src="a" alt="detail" caption="old\_caption" standalone />`;
+  const oldGallery = String.raw`<ImageGallery images={[{"src":"a","alt":"detail","caption":"old\\_caption"},{"src":"b"}]} />`;
+  const editor = editorFor([old, oldGallery].join('\n\n'));
+  const visible = document => {
+    const [single, gallery] = document.content;
+    return [single.attrs, gallery.attrs.images[0]].map(photo => [photo.alt, photo.caption]);
+  };
+  assert.deepEqual(visible(editor.getJSON()), [
+    ['detail', 'old_caption'],
+    ['detail', 'old_caption'],
+  ]);
+
+  const typed = String.raw`a\_b, C:\foo, a\\b`;
+  const { doc, tr } = editor.state;
+  doc.forEach((node, pos) => {
+    const attrs =
+      node.type.name === 'image'
+        ? { ...node.attrs, caption: typed }
+        : {
+            images: node.attrs.images.map((item, index) =>
+              index ? item : { ...item, caption: typed },
+            ),
+          };
+    tr.setNodeMarkup(pos, undefined, attrs);
+  });
+  editor.view.dispatch(tr);
+
+  const stored = preparePhotoMarkup(editor.getMarkdown(), 'edit');
+  let markdown = stored;
+  for (let pass = 0; pass < 3; pass++) {
+    const reopened = editorFor(preparePhotoMarkup(markdown, 'legacy'));
+    assert.deepEqual(visible(reopened.getJSON()), [
+      ['detail', typed],
+      ['detail', typed],
+    ]);
+    markdown = preparePhotoMarkup(reopened.getMarkdown(), 'edit');
+    assert.equal(markdown, stored);
+    reopened.destroy();
+  }
+  editor.destroy();
+});
+
+test('Markdown images export their already-decoded alt without losing a literal backslash', () => {
+  const markdown = String.raw`![a\\_b](x)`;
+  const mdx = preparePhotoMarkup(markdown, 'legacy');
+  assert.equal(postImageBlock('Image', mdx).attrs.alt, String.raw`a\_b`);
+  assert.equal(mdxImagesToMarkdown(mdx), markdown);
+});

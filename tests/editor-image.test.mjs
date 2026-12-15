@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildAssetKey, coverImageId, photoKeys, photoLabels } from '../lib/utils/editor-image.ts';
+import {
+  buildAssetKey,
+  coverImageId,
+  decodeMdxPhoto,
+  photoKeys,
+  photoLabels,
+} from '../lib/utils/editor-image.ts';
 
 test('a replaced cover never reuses a key, however long the name', () => {
   const name =
@@ -19,10 +25,17 @@ test('read and preview labels preserve alt when a caption is cleared and decode 
     caption: '',
   });
   assert.deepEqual(photoLabels('Old caption'), { alt: 'Old caption', caption: 'Old caption' });
-  assert.deepEqual(photoLabels(String.raw`alt\_`, String.raw`cap\_ slash\\end`), {
+  const legacy = decodeMdxPhoto({
+    src: 'x',
+    alt: String.raw`alt\_`,
+    caption: String.raw`cap\_ slash\\end`,
+  });
+  assert.deepEqual(photoLabels(legacy.alt, legacy.caption), {
     alt: 'alt_',
     caption: 'cap_ slash\\end',
   });
+  const typed = String.raw`a\_b, C:\foo, a\\b`;
+  assert.equal(photoLabels('Accessible description', typed).caption, typed);
 });
 
 test('duplicate gallery sources have distinct keys and reordering other sources keeps their keys', () => {

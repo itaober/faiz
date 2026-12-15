@@ -16,7 +16,6 @@ import {
   separateInListItem,
 } from '../lib/mdx-block.ts';
 import {
-  loadAcorn,
   markdownTodoListsToMdx,
   mdxToEditorMarkdown,
   readEditedBlock,
@@ -148,8 +147,6 @@ test('a registered component with literal props previews with those props, read 
     '<ParticleImage src={`a.png`} />',
     "<ParticleImage src={'a.png'} />",
     '<ParticleImage spacing={2 + 2} />',
-    // The brace reader can't take this string; a chip, as the box needs acorn for it too.
-    '<ParticleImage title={"x } y"} />',
     '<ParticleImage spacing={null} />',
     '<ParticleImage data={[1]} />',
     '<ParticleImage data={{ a: 1 }} />',
@@ -444,27 +441,28 @@ test('a todo label never holds an image: `!` before a link is text, `![a](b)` st
   }
 });
 
-test('the code box reads a brace inside a string with acorn, and still refuses broken drafts', async () => {
+test('preview and editing agree on quoted braces and reject invalid expressions', async () => {
   const original = '<Tweet id="1" />';
-  const acorn = await loadAcorn();
   const draft = '<Tweet id="1" caption={"a } b"} />';
-  assert.equal(readEditedBlock(draft, original), null);
-  assert.deepEqual(readEditedBlock(draft, original, acorn), {
+  assert.deepEqual(readEditedBlock(draft, original), {
     name: 'Tweet',
     source: draft,
     raw: draft,
   });
-  for (const broken of ['<Tweet id="1"', '<Tweet id="1" />\n\n<Tweet id="2" />']) {
+  assert.deepEqual(readMdxPreview(draft, new Map([['Tweet', 'tweet']]))?.props, {
+    id: '1',
+    caption: 'a } b',
+  });
+  for (const broken of [
+    '<Tweet id="1"',
+    '<Tweet id={1 +} />',
+    '<Tweet id="1" />\n\n<Tweet id="2" />',
+  ]) {
     assert.equal(readEditedBlock(broken, original), null, broken);
-    assert.equal(readEditedBlock(broken, original, acorn), null, broken);
-    // An original only acorn reads is still a component, not one kept as written.
     assert.equal(readEditedBlock(broken, draft), null, broken);
-    assert.equal(readEditedBlock(broken, draft, acorn), null, broken);
   }
-  // One kept as written may stay so, once acorn confirms the original isn't readable either.
   const kept = '<Badge>\nunclosed';
-  assert.equal(readEditedBlock('<Badge>\nstill open', kept), null);
-  assert.equal(readEditedBlock('<Badge>\nstill open', kept, acorn)?.source, '<Badge>\nstill open');
+  assert.equal(readEditedBlock('<Badge>\nstill open', kept)?.source, '<Badge>\nstill open');
   assert.match(await shown(`${draft}\n`), /caption="a \} b"/);
 });
 

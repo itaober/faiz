@@ -2,20 +2,18 @@ import ImageGallery, { type GalleryImage } from '@/components/image-gallery';
 import { isAssetKey, resolveAssetSrc } from '@/lib/assets';
 import { getImageMeta } from '@/lib/data/images';
 import {
+  decodeMdxPhoto,
   type MdxImageGalleryItem,
   photoLabels,
   unescapeMarkdownValue,
 } from '@/lib/utils/editor-image';
 
 interface MDXImageGalleryProps {
-  images?: Array<MdxImageGalleryItem | string>;
+  readonly images?: ReadonlyArray<MdxImageGalleryItem | string>;
 }
 
-const toGalleryImage = async (
-  value: MdxImageGalleryItem | string | null | undefined,
-): Promise<GalleryImage | null> => {
-  const photo = typeof value === 'string' ? { src: value } : value;
-  const stored = typeof photo?.src === 'string' ? unescapeMarkdownValue(photo.src).trim() : '';
+const toGalleryImage = async (photo: MdxImageGalleryItem): Promise<GalleryImage | null> => {
+  const stored = typeof photo.src === 'string' ? unescapeMarkdownValue(photo.src).trim() : '';
   if (!stored) {
     return null;
   }
@@ -24,7 +22,7 @@ const toGalleryImage = async (
   const meta = isAssetKey(stored) ? await getImageMeta(stored) : null;
   return {
     src: resolveAssetSrc(stored),
-    ...photoLabels(photo?.alt, photo?.caption),
+    ...photoLabels(photo.alt, photo.caption),
     width: meta?.width,
     height: meta?.height,
     blurDataURL: meta?.blurDataURL,
@@ -32,8 +30,8 @@ const toGalleryImage = async (
 };
 
 /** Read view for a run of images in a post: the same fixed-height strip memos use. */
-export default async function MDXImageGallery({ images }: MDXImageGalleryProps) {
-  const items = (await Promise.all((images ?? []).map(toGalleryImage))).filter(
+export async function PostImages({ images }: { readonly images: readonly MdxImageGalleryItem[] }) {
+  const items = (await Promise.all(images.map(toGalleryImage))).filter(
     (image): image is GalleryImage => Boolean(image),
   );
 
@@ -46,4 +44,11 @@ export default async function MDXImageGallery({ images }: MDXImageGalleryProps) 
       <ImageGallery items={items} layout="post" />
     </span>
   );
+}
+
+export default function MDXImageGallery({ images }: MDXImageGalleryProps) {
+  const photos = (images ?? [])
+    .filter(Boolean)
+    .map(value => (typeof value === 'string' ? { src: value } : decodeMdxPhoto(value)));
+  return <PostImages images={photos} />;
 }

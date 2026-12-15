@@ -1,8 +1,9 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 
 import { parseMdx } from './mdx-editing.ts';
-import { expressionParser } from './mdx-expression-parser.ts';
 import {
+  decodeMdxPhoto,
+  encodeMdxPhoto,
   escapeMdxAttribute,
   formatMarkdownImage,
   type MdxImageGalleryItem,
@@ -43,14 +44,15 @@ const attr = (s: string) =>
     .replace(/\n/g, '&#10;')
     .replace(/\r/g, '&#13;');
 
-export const singlePhotoMarkup = ({ src, alt, caption }: Photo, standalone = true) => {
+export const singlePhotoMarkup = (photo: Photo, standalone = true) => {
+  const { src, alt, caption } = encodeMdxPhoto(photo);
   const captionAttr = caption === undefined ? '' : ` caption="${attr(caption)}"`;
   return `<Image src="${attr(src)}" alt="${attr(alt ?? '')}"${captionAttr}${standalone ? ' standalone' : ''} />`;
 };
 
 export const galleryMarkup = (images: Photo[]) => {
   // Keep literal braces in labels distinct from MDX expression delimiters.
-  const json = JSON.stringify(images).replace(/"(?:\\.|[^"\\])*"/g, literal =>
+  const json = JSON.stringify(images.map(encodeMdxPhoto)).replace(/"(?:\\.|[^"\\])*"/g, literal =>
     literal.replace(/[<>{}]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`),
   );
   return `<ImageGallery images={${json}} />`;
@@ -81,7 +83,7 @@ function photoFromAttributes(
     if (literal === undefined) return null;
     photo[name] = literal;
   }
-  return photo.src ? photo : null;
+  return photo.src ? decodeMdxPhoto(photo) : null;
 }
 
 // Gallery expressions are data only when the entire attribute is a JSON array.
@@ -89,7 +91,7 @@ function literalGallery(source: string) {
   const json = /^<ImageGallery\s+images\s*=\s*\{\s*(\[[\s\S]*\])\s*\}\s*\/>$/.exec(source)?.[1];
   if (!json) return null;
   try {
-    return readPhotoList(JSON.parse(json));
+    return readPhotoList(JSON.parse(json))?.map(decodeMdxPhoto) ?? null;
   } catch {
     return null;
   }
@@ -128,12 +130,11 @@ function originalPhoto(node: Nodes, source: string, from: number, to: number, ma
 }
 
 function parsePhotoDocument(source: string) {
-  // A brace in a string can make a brace-only scan consume the next component without throwing.
-  if (!source.includes('{')) return parseMdx(source);
   try {
-    return parseMdx(source, expressionParser);
-  } catch {
     return parseMdx(source);
+  } catch (error) {
+    if (!source.includes('{')) throw error;
+    return parseMdx(source, 'structure');
   }
 }
 

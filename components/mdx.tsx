@@ -10,7 +10,7 @@ import { preparePhotoMarkup } from '@/lib/post-images';
 import type { ICheckboxRootProps } from './checkbox';
 import { Checkbox, CheckboxLabel, CheckboxRoot } from './checkbox';
 import MdxColumns from './mdx-columns';
-import MDXImageGallery from './mdx-image-gallery';
+import MDXImageGallery, { PostImages } from './mdx-image-gallery';
 import MdxLinkCard from './mdx-link-card';
 import MdxTweet from './mdx-tweet';
 import ParticleImage from './particle-image';
@@ -130,7 +130,8 @@ const components: MDXComponents = {
   ParticleImage,
   Tweet: MdxTweet,
   LinkCard: MdxLinkCard,
-  img: Image,
+  img: ({ src, alt, caption }: IImageProps) =>
+    typeof src === 'string' ? <PostImages images={[{ src, alt, caption }]} /> : null,
 };
 
 export const MDX = (props: MDXRemoteProps) => {

@@ -7,7 +7,7 @@ import { preparePhotoMarkup } from '../post-images.ts';
 
 const parseError = (source: string) => {
   try {
-    parseMdx(source);
+    parseMdx(source, 'structure');
     return undefined;
   } catch (error) {
     return error as { ruleId?: unknown; source?: unknown; place?: { offset?: unknown } };

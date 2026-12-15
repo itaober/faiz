@@ -89,9 +89,23 @@ export const mergeByKey = <T extends { key: string }, S extends { key: string }>
 export const unescapeMarkdownValue = (value: string) =>
   value.replace(/\\([\\`*_{}[\]()#+\-.!_>])/g, '$1');
 
+function mapPhotoLabels(photo: MdxImageGalleryItem, convert: (text: string) => string) {
+  return {
+    ...photo,
+    ...(typeof photo.alt === 'string' && { alt: convert(photo.alt) }),
+    ...(typeof photo.caption === 'string' && { caption: convert(photo.caption) }),
+  };
+}
+
+// Stored JSX labels accept legacy Markdown escapes. Editor and Markdown AST labels are plain text.
+export const decodeMdxPhoto = (photo: MdxImageGalleryItem) =>
+  mapPhotoLabels(photo, unescapeMarkdownValue);
+export const encodeMdxPhoto = (photo: MdxImageGalleryItem) =>
+  mapPhotoLabels(photo, text => text.replaceAll('\\', '\\\\'));
+
 export function photoLabels(alt?: string | null, caption?: string | null) {
-  const description = typeof alt === 'string' ? unescapeMarkdownValue(alt).trim() : '';
-  const label = typeof caption === 'string' ? unescapeMarkdownValue(caption).trim() : description;
+  const description = typeof alt === 'string' ? alt.trim() : '';
+  const label = typeof caption === 'string' ? caption.trim() : description;
   return { alt: description || label || 'Content image', caption: label };
 }
 
