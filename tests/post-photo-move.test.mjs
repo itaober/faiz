@@ -9,6 +9,7 @@ import StarterKit from '@tiptap/starter-kit';
 
 import { galleryIndex, markGalleryChange } from '../components/editing/tiptap/gallery-selection.ts';
 import { movePhoto } from '../components/editing/tiptap/photo-move.ts';
+import { photoDropPosition } from '../components/editing/tiptap/post-photo-drag.ts';
 import {
   cssMilliseconds,
   reorderOffsets,
@@ -51,6 +52,26 @@ function editorFor(content) {
     ],
   });
 }
+
+test('dropping a file near either end of a paragraph, heading or code block preserves the whole block', () => {
+  for (const markdown of ['abcdefgh', '# abcdefgh', '```js\nabcdefgh\n```']) {
+    for (const hit of [3, 7]) {
+      const editor = editorFor(markdown);
+      const block = editor.state.doc.firstChild;
+      const view = {
+        state: editor.state,
+        dom: { getBoundingClientRect: () => ({ left: 0, right: 100, top: 0 }) },
+        posAtCoords: () => ({ pos: hit }),
+      };
+      const pos = photoDropPosition(view, { clientX: 50, clientY: 10 });
+      assert.equal(pos, hit === 3 ? 0 : block.nodeSize);
+      assert.ok(editor.commands.insertContentAt(pos, { type: 'image', attrs: a }));
+      assert.equal(editor.state.doc.childCount, 2);
+      assert.ok(editor.state.doc.child(hit === 3 ? 1 : 0).eq(block));
+      editor.destroy();
+    }
+  }
+});
 
 test('the real Markdown editor preserves adjacent galleries, singles and prose through publish and reopen', async () => {
   const md = [

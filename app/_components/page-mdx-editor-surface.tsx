@@ -8,6 +8,7 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
+import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
 import { type IPageSaveResult, updatePageAction } from '@/lib/actions/edit-page';
@@ -44,11 +45,13 @@ export default function PageMdxEditorSurface({
   const [draftContent, setDraftContent] = useState(() => mdxToEditorMarkdown(initialContent));
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
+  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
   const context = page === 'about' ? 'About' : 'Lines';
-  const isSaveDisabled = isSubmitting || !draftTitle.trim();
+  const isSaveDisabled = processingPhotos || isSubmitting || !draftTitle.trim();
   const readOnlyTitle = mode === 'preview';
 
   const handleSubmit = () => {
+    if (processingRef.current || isSubmitting) return;
     submit<IPageSaveResult | undefined>({
       loading: 'Saving...',
       success: 'Page saved',
@@ -80,6 +83,7 @@ export default function PageMdxEditorSurface({
     onSignIn: () => setSettingsOpen(true),
     mode,
     onModeChange: setMode,
+    modeDisabled: processingPhotos || isSubmitting,
     onExit: () => setEditMode(false),
     onSave: handleSubmit,
     saveDisabled: isSaveDisabled,
@@ -116,6 +120,8 @@ export default function PageMdxEditorSurface({
         placeholder="Type / for blocks…"
         editorClassName="site-prose-editor-content"
         minHeightClassName="min-h-0"
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         onImagesStaged={images =>
           setStagedImages(previous => mergeByKey(previous, images, image => image))
         }

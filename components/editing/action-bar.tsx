@@ -42,6 +42,7 @@ export interface ActionBarSession {
   onSignIn: () => void;
   mode?: EditViewMode;
   onModeChange?: (mode: EditViewMode) => void;
+  modeDisabled?: boolean;
   tools?: ActionBarTool[];
   onExit: () => void;
   onSave?: () => void;
@@ -108,6 +109,7 @@ export default function ActionBar({
   onSignIn,
   mode,
   onModeChange,
+  modeDisabled,
   tools = [],
   onExit,
   onSave,
@@ -133,7 +135,7 @@ export default function ActionBar({
       return;
     }
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || event.repeat) {
         return;
       }
       if (hasOpenEditingOverlay() || document.querySelector('.fz-slash')) {
@@ -200,6 +202,7 @@ export default function ActionBar({
                 key="md-toggle"
                 icon={mode === 'markdown' ? TypeIcon : CodeIcon}
                 label={mode === 'markdown' ? 'WYSIWYG' : 'Markdown'}
+                disabled={modeDisabled}
                 onClick={() => onModeChange(mode === 'markdown' ? 'wysiwyg' : 'markdown')}
               />
             )}
@@ -207,6 +210,7 @@ export default function ActionBar({
               key="view-toggle"
               icon={mode === 'preview' ? SquarePenIcon : EyeIcon}
               label={mode === 'preview' ? 'Edit' : 'Preview'}
+              disabled={modeDisabled}
               onClick={() => onModeChange(mode === 'preview' ? 'wysiwyg' : 'preview')}
             />
           </motion.span>

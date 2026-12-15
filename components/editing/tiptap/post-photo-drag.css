@@ -7,13 +7,32 @@
     :is(.node-image, .node-imageGallery).ProseMirror-selectednode {
     outline: none;
   }
-  [data-post-photos] .tiptap[contenteditable='true'] [data-photo-frame],
-  [data-post-photos] .tiptap[contenteditable='true'] [data-photo-thumb] > button:first-child {
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    > :is(.node-image, .node-imageGallery)
+    [data-photo-frame],
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    > .node-imageGallery
+    [data-photo-thumb]
+    > button:first-child,
+  [data-post-photos]
+    .tiptap[contenteditable='true']
+    [data-photo-thumb][draggable='true']
+    > button:first-child {
     cursor: grab;
     user-select: none;
   }
   [data-photo-lifted] {
     opacity: 0.22;
+  }
+  [data-post-photos] .tiptap[data-photo-drop-end]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: currentColor;
+    pointer-events: none;
   }
   .fz-photo-ghost {
     position: fixed;

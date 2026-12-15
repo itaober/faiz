@@ -16,6 +16,7 @@ import { useDockedActionBar } from '@/components/editing/edit-session';
 import { resolveEditorImageSrc } from '@/components/editing/tiptap/image-preview-store';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
+import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import type { Memo } from '@/lib/data/memos';
 import { unwrapActionResult } from '@/lib/types/action-result';
@@ -64,11 +65,13 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
   } = useContentEditor();
   const [draftId] = useState(generateMemoDraftId);
   const [imageUploadRequestId, setImageUploadRequestId] = useState(0);
+  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
 
   const isEditMode = !!memo;
   const entityId = memo?.id || draftId;
 
   const handleSubmit = () => {
+    if (processingRef.current || isSubmitting) return;
     // Validate only once signed in, so a signed-out save still routes to the
     // edit-key drawer first.
     if (isSignedIn && !content.trim() && attachments.length === 0) {
@@ -137,7 +140,8 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     });
   };
 
-  const isDisabled = isSubmitting || (!content.trim() && attachments.length === 0);
+  const isDisabled =
+    processingPhotos || isSubmitting || (!content.trim() && attachments.length === 0);
   const tools: ActionBarTool[] = isEditMode
     ? [
         {
@@ -175,6 +179,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
             }
             className="focus-ring bg-background/90 text-danger absolute top-2 right-2 flex size-6 items-center justify-center rounded-full opacity-100 shadow-sm transition-opacity md:opacity-0 md:group-hover:opacity-100"
             aria-label="Remove image"
+            disabled={isSubmitting}
           >
             <XIcon className="size-3.5" />
           </button>
@@ -185,6 +190,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
         onClick={() => setImageUploadRequestId(requestId => requestId + 1)}
         className="fz-cover-empty size-24"
         aria-label="Add image"
+        disabled={isSubmitting}
       >
         <PlusIcon className="size-5" />
       </button>
@@ -198,6 +204,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     onSignIn: () => setIsSettingsOpen(true),
     mode,
     onModeChange: setMode,
+    modeDisabled: processingPhotos || isSubmitting,
     tools,
     onExit: onCancel,
     onSave: handleSubmit,
@@ -219,6 +226,8 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
         editorClassName="memo-editor-content"
         minHeightClassName="min-h-0"
         insertUploadedImages={false}
+        readOnly={isSubmitting}
+        onProcessingChange={updateProcessing}
         editorFooter={imagesFooter}
         autoFocus
         onImagesStaged={images =>

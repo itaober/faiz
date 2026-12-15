@@ -1,4 +1,18 @@
 import type { Editor } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { dropPoint } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
+
+export function photoDropPosition(view: EditorView, event: DragEvent) {
+  const { doc, schema } = view.state;
+  const body = view.dom.getBoundingClientRect();
+  const hit = view.posAtCoords({
+    left: Math.max(body.left + 1, Math.min(event.clientX, body.right - 1)),
+    top: event.clientY,
+  });
+  if (!hit) return event.clientY < body.top ? 0 : doc.content.size;
+  return dropPoint(doc, hit.pos, new Slice(Fragment.from(schema.nodes.image.create()), 0, 0));
+}
 
 export function bindPostPhotoDrag(
   editor: Editor,
@@ -6,7 +20,6 @@ export function bindPostPhotoDrag(
   insertFiles: (files: File[], position: number) => Promise<unknown>,
 ) {
   const { view } = editor;
-  const dom = view.dom;
   const external = (event: DragEvent) => {
     if (
       !editor.isEditable ||
@@ -30,13 +43,8 @@ export function bindPostPhotoDrag(
       return;
     }
     // The drop cursor clears on drop. preventDefault already skips ProseMirror insertion.
-    const body = dom.getBoundingClientRect();
-    const pos =
-      view.posAtCoords({
-        left: Math.max(body.left + 1, Math.min(event.clientX, body.right - 1)),
-        top: event.clientY,
-      })?.pos ?? (event.clientY < body.top ? 0 : view.state.doc.content.size);
-    insertFiles(Array.from(event.dataTransfer.files), pos).catch(() => undefined);
+    const pos = photoDropPosition(view, event);
+    if (pos !== null) insertFiles(Array.from(event.dataTransfer.files), pos).catch(() => undefined);
   };
   const controller = new AbortController();
   const options = { capture: true, signal: controller.signal };

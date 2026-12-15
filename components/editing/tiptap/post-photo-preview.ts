@@ -168,9 +168,7 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
       stripRect &&
       over === block &&
       y >= stripRect.top &&
-      y <= stripRect.bottom &&
-      x >= stripRect.left &&
-      x <= stripRect.right
+      y <= stripRect.bottom
     ) {
       const localX = x + (strip?.scrollLeft ?? 0) - scrollLeft;
       return {
@@ -205,6 +203,10 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
   }
 
   function paint(target: PhotoTarget | null) {
+    view.dom.toggleAttribute(
+      'data-photo-drop-end',
+      Boolean(thumb && target?.kind === 'insert' && target.pos === doc.content.size),
+    );
     const joining = target?.kind === 'join' && (target.index === undefined || index === undefined);
     const nextHint = joining
       ? blocks.find(item => item.pos === target.pos)?.frame?.element
@@ -252,6 +254,7 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
       const affected =
         plan && order.slice(Math.min(plan.start, plan.end), Math.max(plan.start, plan.end) + 1);
       const positions = motion.capture(affected ?? []);
+      view.dom.removeAttribute('data-photo-drop-end');
       if (hint) delete hint.dataset.photoJoin;
       delete dragged.dataset.photoLifted;
       ghost.remove();

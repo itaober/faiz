@@ -3,7 +3,7 @@
 import dayjs from 'dayjs';
 import { CalendarIcon, PinIcon, Trash2Icon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import PostTitle from '@/app/_components/post-title';
 import { useEditMode } from '@/components/edit-mode-context';
 import type { ActionBarTool, EditViewMode } from '@/components/editing/action-bar';
@@ -12,6 +12,7 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
+import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
 import {
@@ -93,12 +94,7 @@ export default function PostEditorSurface({
 
   const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
   const uploadEntityId = slug;
-  const [processingPhotos, setProcessingPhotos] = useState(false);
-  const processingRef = useRef(false);
-  const updateProcessing = useCallback((busy: boolean) => {
-    processingRef.current = busy;
-    setProcessingPhotos(busy);
-  }, []);
+  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
   const isSaveDisabled = processingPhotos || isSubmitting || !title.trim() || !content.trim();
   const isPreview = mode === 'preview';
   // Pin is editable in preview mode, so the bar must allow saving when it differs
@@ -251,12 +247,10 @@ export default function PostEditorSurface({
     isSignedIn,
     onSignIn: () => setSettingsOpen(true),
     mode,
-    onModeChange:
-      processingPhotos || isSubmitting
-        ? undefined
-        : next => {
-            if (!processingRef.current) setMode(next);
-          },
+    modeDisabled: processingPhotos || isSubmitting,
+    onModeChange: next => {
+      if (!processingRef.current && !isSubmitting) setMode(next);
+    },
     tools,
     onExit: () => {
       if (!processingRef.current && !isSubmitting) onExit();

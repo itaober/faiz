@@ -9,10 +9,20 @@ import { closeHistory } from '@tiptap/pm/history';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { AnimatePresence } from 'motion/react';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 
 import { useIsMobile } from '@/hooks/use-is-mobile';
+import { isSaveShortcut } from '@/hooks/use-save-shortcut';
 import { getLinkCardTarget } from '@/lib/link-card';
 import { parsePostBlock } from '@/lib/mdx-block';
 import { mdxImagesToMarkdown } from '@/lib/post-images';
@@ -48,7 +58,7 @@ import {
 import { EditorLinkCard } from './tiptap/link-card-extension';
 import { MdxBlock } from './tiptap/mdx-block-extension';
 
-import { bindPostPhotoDrag } from './tiptap/post-photo-drag';
+import { bindPostPhotoDrag, photoDropPosition } from './tiptap/post-photo-drag';
 
 const PostMdxBlock = MdxBlock.extend({ parseMarkdown: parsePostBlock });
 const MAX_IMAGES_PER_BATCH = 20;
@@ -159,9 +169,7 @@ export default function TiptapEditor({
   // parent for upload-on-save. Does NOT touch the document — callers decide how
   // to place the result (single image, new gallery, or append to one).
   const processFiles = useCallback(
-    async (files: File[]): Promise<StagedEditorImage[]> => {
-      const batch = selectImageBatch(files, isPost);
-      if (!batch.length) return [];
+    async (batch: File[]): Promise<StagedEditorImage[]> => {
       const notification = toast.loading('Processing image…');
 
       const owner = editorRef.current;
@@ -205,7 +213,7 @@ export default function TiptapEditor({
       toast.success(imageStagingMessage(skipped), { id: notification });
       return staged;
     },
-    [isPost, uploadEntityId, uploadScope],
+    [uploadEntityId, uploadScope],
   );
 
   const insertFiles = useCallback(
@@ -216,7 +224,9 @@ export default function TiptapEditor({
       galleryPos?: () => number | undefined,
     ) => {
       const editor = editorRef.current;
-      if (!editor || (isPost && !editor.isEditable) || editor.isDestroyed || !files.length) return;
+      if (!editor || readOnly || (isPost && !editor.isEditable) || editor.isDestroyed) return;
+      const batch = selectImageBatch(files, isPost);
+      if (!batch.length) return;
       let pos = position ?? editor.state.selection.to;
       const mapPosition = ({ transaction, appendedTransactions }: EditorEvents['transaction']) => {
         for (const tr of [transaction, ...appendedTransactions]) pos = tr.mapping.map(pos);
@@ -224,7 +234,7 @@ export default function TiptapEditor({
       editor.on('transaction', mapPosition);
       const place = async () => {
         if (editor.isDestroyed) return;
-        const staged = await processFiles(files);
+        const staged = await processFiles(batch);
         if (!staged.length || !insertRef.current || editor.isDestroyed) return;
         const images = staged.map(image => ({ src: image.key, alt: image.alt }));
         if (kind === 'append') {
@@ -245,7 +255,6 @@ export default function TiptapEditor({
         const nodes = asGallery
           ? [{ type: 'imageGallery', attrs: { images } }]
           : images.map(attrs => ({ type: 'image', attrs }));
-        const insertion = isPost ? pos : editor.state.selection;
         editor
           .chain()
           .focus()
@@ -253,24 +262,23 @@ export default function TiptapEditor({
             closeHistory(tr);
             return true;
           })
-          .insertContentAt(insertion, nodes)
+          .insertContentAt(pos, nodes)
           .run();
       };
-      if (isPost && ++pending.current === 1) onProcessingChange?.(true);
+      if (++pending.current === 1) onProcessingChange?.(true);
       try {
-        const operation = isPost ? queue.current.then(place) : place();
-        if (isPost)
-          queue.current = operation.then(
-            () => undefined,
-            () => undefined,
-          );
+        const operation = queue.current.then(place);
+        queue.current = operation.then(
+          () => undefined,
+          () => undefined,
+        );
         return await operation;
       } finally {
         editor.off('transaction', mapPosition);
-        if (isPost && --pending.current === 0) onProcessingChange?.(false);
+        if (--pending.current === 0) onProcessingChange?.(false);
       }
     },
-    [isPost, onProcessingChange, processFiles],
+    [isPost, onProcessingChange, processFiles, readOnly],
   );
 
   const extensions = useMemo(
@@ -317,6 +325,7 @@ export default function TiptapEditor({
     autofocus: autoFocus && mode === 'wysiwyg' ? 'end' : false,
     editorProps: {
       attributes: { class: 'tiptap focus:outline-none' },
+      handleKeyDown: (_view, event) => isSaveShortcut(event),
       handlePaste: (_view, event) => {
         const pasted = Array.from(event.clipboardData?.files ?? []);
         const files = isPost ? pasted : pasted.filter(isSupportedImageFile);
@@ -340,11 +349,12 @@ export default function TiptapEditor({
         }
         return false;
       },
-      handleDrop: (_view, event) => {
+      handleDrop: (view, event) => {
         const files = Array.from(event.dataTransfer?.files ?? []).filter(isSupportedImageFile);
         if (files.length) {
           event.preventDefault();
-          insertFiles(files).catch(() => undefined);
+          const position = insertUploadedImages ? photoDropPosition(view, event) : undefined;
+          if (position !== null) insertFiles(files, position).catch(() => undefined);
           return true;
         }
         return false;
@@ -384,11 +394,14 @@ export default function TiptapEditor({
     }
   }, [editor, insertFiles]);
 
+  const insertDroppedFiles = useEffectEvent((files: File[], pos: number) =>
+    insertFiles(files, pos),
+  );
   useEffect(() => {
     if (surfaceReady && isPost && editor && mode === 'wysiwyg' && surfaceRef.current && !readOnly) {
-      return bindPostPhotoDrag(editor, surfaceRef.current, insertFiles);
+      return bindPostPhotoDrag(editor, surfaceRef.current, insertDroppedFiles);
     }
-  }, [editor, isPost, mode, readOnly, surfaceReady, insertFiles]);
+  }, [editor, isPost, mode, readOnly, surfaceReady]);
 
   // External "attach image" trigger.
   useEffect(() => {

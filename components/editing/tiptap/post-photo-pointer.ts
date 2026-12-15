@@ -108,7 +108,16 @@ export function bindPhotoPointer(editor: Editor, surface: HTMLElement) {
   const options = { capture: true, signal: controller.signal };
   window.addEventListener('scroll', update, options);
   window.addEventListener('blur', cancel, { signal: controller.signal });
-  window.addEventListener('resize', cancel, options);
+  let viewportWidth = window.innerWidth;
+  window.addEventListener(
+    'resize',
+    () => {
+      if (window.innerWidth === viewportWidth) return;
+      viewportWidth = window.innerWidth;
+      cancel();
+    },
+    options,
+  );
   window.addEventListener(
     'pointerdown',
     () => {
@@ -119,8 +128,11 @@ export function bindPhotoPointer(editor: Editor, surface: HTMLElement) {
   window.addEventListener(
     'keydown',
     event => {
-      if (event.key === 'Escape') cancel();
-      else if (
+      if (event.key === 'Escape' && !manager.dragOperation.status.idle) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      } else if (
         event.key === 'Tab' ||
         event.key.startsWith('Arrow') ||
         event.key === 'Home' ||
