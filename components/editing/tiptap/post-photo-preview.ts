@@ -1,3 +1,4 @@
+import { detectScrollIntent } from '@dnd-kit/dom/utilities';
 import type { EditorView } from '@tiptap/pm/view';
 import { flushSync } from 'react-dom';
 
@@ -32,7 +33,9 @@ export function reorderOffsets(slots: Slot[], from: number, to: number, horizont
   return offsets;
 }
 
-export function thumbnailDestination(rects: DOMRect[], from: number, x: number) {
+export function thumbnailDestination(rects: DOMRect[], from: number, x: number, previous = from) {
+  const held = rects[previous];
+  if (x >= held.left - 3 && x <= held.right + 3) return previous;
   for (const [i, rect] of rects.entries()) {
     if (x < rect.left) return from < i ? i - 1 : i;
     if (x <= rect.right) return i;
@@ -106,7 +109,12 @@ export class PhotoMotion {
   }
 }
 
-export function photoPreview(view: EditorView, handle: HTMLElement, motion: PhotoMotion) {
+export function photoPreview(
+  view: EditorView,
+  handle: HTMLElement,
+  motion: PhotoMotion,
+  grab: Point,
+) {
   const settling = motion.capture();
   const origin = view.dom.getBoundingClientRect();
   const doc = view.state.doc;
@@ -136,7 +144,7 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
     measure,
   );
   const strip = thumb?.parentElement;
-  const stripRect = strip?.getBoundingClientRect();
+  const thumbRect = thumb?.getBoundingClientRect();
   const scrollLeft = strip?.scrollLeft ?? 0;
   const thumbRects = thumbs.map(item => item.rect);
   const index = thumb ? thumbs.findIndex(item => item.element === thumb) : undefined;
@@ -156,27 +164,31 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
   document.body.append(ghost);
   motion.restore(settling);
   let hint: HTMLElement | undefined;
+  let inRow = Boolean(thumb);
+  let rowIndex = index;
+  let scrollFrame = 0;
+  if (thumbRect) {
+    ghost.style.setProperty('--thumb-width', `${thumbRect.width}px`);
+    ghost.style.setProperty('--thumb-height', `${thumbRect.height}px`);
+    view.dom.dataset.photoSorting = '';
+  }
 
   function locate(point: Point): PhotoTarget | null {
     // Compare against the original slots even while their contents slide into place.
     const current = view.dom.getBoundingClientRect();
     const x = point.x + origin.left - current.left;
     const y = point.y + origin.top - current.top;
-    const over = blocks.find(item => item.rect.bottom >= y) ?? blocks[blocks.length - 1];
-    if (
-      index !== undefined &&
-      stripRect &&
-      over === block &&
-      y >= stripRect.top &&
-      y <= stripRect.bottom
-    ) {
-      const localX = x + (strip?.scrollLeft ?? 0) - scrollLeft;
-      return {
-        kind: 'join',
-        pos: over.pos,
-        index: thumbnailDestination(thumbRects, index, localX),
-      };
+    if (index !== undefined && strip && thumbRect) {
+      // Re-enter through the thumbnails themselves, so crossing the release edge never flickers.
+      inRow = inRow ? Math.abs(y - grab.y) < 64 : y >= thumbRect.top && y <= thumbRect.bottom;
+      if (inRow) {
+        const center =
+          x - grab.x + thumbRect.left + thumbRect.width / 2 + strip.scrollLeft - scrollLeft;
+        rowIndex = thumbnailDestination(thumbRects, index, center, rowIndex);
+        return { kind: 'join', pos: block.pos, index: rowIndex };
+      }
     }
+    const over = blocks.find(item => item.rect.bottom >= y) ?? blocks[blocks.length - 1];
     const rect = over.frame?.rect ?? over.rect;
     const edge = Math.min(rect.height * 0.24, 64);
     const middle = over.frame && y >= rect.top + edge && y <= rect.bottom - edge;
@@ -234,9 +246,38 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
     source,
     locate,
     update(point: Point, overSurface: boolean) {
-      const left = point.x + 84 < window.innerWidth ? point.x + 14 : point.x - 78;
-      ghost.style.translate = `${left}px ${Math.max(4, Math.min(point.y + 12, window.innerHeight - 68))}px`;
       const target = overSurface ? locate(point) : null;
+      const sortingRow = target?.kind === 'join' && target.index !== undefined;
+      ghost.toggleAttribute('data-photo-row', sortingRow);
+      thumb?.toggleAttribute('data-photo-placeholder', sortingRow);
+      cancelAnimationFrame(scrollFrame);
+      if (sortingRow && strip && thumbRect) {
+        const rect = strip.getBoundingClientRect();
+        const left = Math.max(
+          rect.left,
+          Math.min(rect.right - thumbRect.width, point.x - grab.x + thumbRect.left),
+        );
+        const top = rect.top + (rect.height - thumbRect.height) / 2;
+        ghost.style.translate = `${left}px ${top}px`;
+        if (strip.scrollWidth > strip.clientWidth) {
+          // The page stays still while the pointer is latched to this horizontal strip.
+          const x = Math.max(rect.left, Math.min(point.x, rect.right));
+          const { direction, speed } = detectScrollIntent(
+            strip,
+            { x, y: rect.top + rect.height / 2 },
+            undefined,
+            8,
+            { x: 0.15, y: 0 },
+          );
+          if (direction.x)
+            scrollFrame = requestAnimationFrame(() => {
+              strip.scrollLeft += direction.x * Math.max(1, speed.x);
+            });
+        }
+      } else {
+        const left = point.x + 84 < window.innerWidth ? point.x + 14 : point.x - 78;
+        ghost.style.translate = `${left}px ${Math.max(4, Math.min(point.y + 12, window.innerHeight - 68))}px`;
+      }
       if (
         target?.kind !== lastTarget?.kind ||
         target?.pos !== lastTarget?.pos ||
@@ -247,13 +288,23 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
         paint(target);
         lastTarget = target;
       }
+      return sortingRow;
     },
     finish(target: PhotoTarget | null, commit?: () => void) {
       const plan = reorderPlan(target);
       const order = plan?.slots.map(item => item.element) ?? [];
       const affected =
         plan && order.slice(Math.min(plan.start, plan.end), Math.max(plan.start, plan.end) + 1);
+      cancelAnimationFrame(scrollFrame);
       const positions = motion.capture(affected ?? []);
+      if (thumb?.hasAttribute('data-photo-placeholder')) {
+        const held = positions.find(slot => slot.element === thumb);
+        const rect = ghost.getBoundingClientRect();
+        if (held) held.rect = rect;
+        else positions.push({ element: thumb, rect });
+        thumb.removeAttribute('data-photo-placeholder');
+      }
+      delete view.dom.dataset.photoSorting;
       view.dom.removeAttribute('data-photo-drop-end');
       if (hint) delete hint.dataset.photoJoin;
       delete dragged.dataset.photoLifted;

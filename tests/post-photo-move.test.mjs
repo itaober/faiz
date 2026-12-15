@@ -323,6 +323,16 @@ test('sort previews reserve the dragged block height and slide thumbnail neighbo
   assert.deepEqual(offsets(1, 1, false), {});
 });
 
+test('small reversals across a thumbnail edge keep the current slot', () => {
+  const thumbs = [0, 64, 128].map(left => ({ left, right: left + 56 }));
+  let held = 0;
+  for (const x of [70, 64, 62, 65]) {
+    held = thumbnailDestination(thumbs, 0, x, held);
+    assert.equal(held, 1);
+  }
+  assert.equal(thumbnailDestination(thumbs, 0, 59, held), 0);
+});
+
 test('the whole thumbnail gap inserts between its neighbors from either direction', () => {
   const thumbs = [0, 64, 128].map(left => ({ left, right: left + 56 }));
   for (const x of [56.1, 60, 63.9]) assert.equal(thumbnailDestination(thumbs, 2, x), 1);

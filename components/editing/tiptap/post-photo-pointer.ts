@@ -22,7 +22,7 @@ export function bindPhotoPointer(editor: Editor, surface: HTMLElement) {
   let point = { x: 0, y: 0 };
 
   const manager = new DragDropManager({
-    plugins: [AutoScroller.configure({ threshold: 0.08 }), Cursor],
+    plugins: [AutoScroller.configure({ threshold: { x: 0, y: 0.18 }, acceleration: 8 }), Cursor],
     sensors: [
       PointerSensor.configure({
         activationConstraints: event =>
@@ -45,6 +45,7 @@ export function bindPhotoPointer(editor: Editor, surface: HTMLElement) {
           )
             return true;
           handle = frame;
+          point = { x: event.clientX, y: event.clientY };
           return false;
         },
       }),
@@ -74,14 +75,14 @@ export function bindPhotoPointer(editor: Editor, surface: HTMLElement) {
       return;
     }
     const overSurface = inside(point);
-    if (autoScroll) autoScroll.disabled = !overSurface;
-    preview.update(point, overSurface);
+    const sortingRow = preview.update(point, overSurface);
+    if (autoScroll) autoScroll.disabled = !overSurface || sortingRow;
   };
   manager.monitor.addEventListener('beforedragstart', event => {
     if (!handle?.isConnected || !editor.isEditable) event.preventDefault();
   });
   manager.monitor.addEventListener('dragstart', ({ operation }) => {
-    preview = handle && photoPreview(view, handle, motion);
+    preview = handle && photoPreview(view, handle, motion, point);
     point = operation.position.current;
     if (preview) update();
     else cancel();

@@ -26,6 +26,17 @@
   [data-photo-lifted] {
     opacity: 0.22;
   }
+  [data-photo-sorting] [data-photo-placeholder],
+  [data-photo-sorting] [data-photo-thumb] > button + button,
+  [data-photo-sorting] [data-photo-thumb] ~ button {
+    visibility: hidden;
+  }
+  .fz-photo-ghost[data-photo-row] {
+    width: var(--thumb-width);
+    height: var(--thumb-height);
+    object-fit: contain;
+    background: var(--fz-image-frame);
+  }
   [data-post-photos] .tiptap[data-photo-drop-end]::after {
     content: '';
     position: absolute;
