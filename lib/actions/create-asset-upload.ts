@@ -1,6 +1,6 @@
 'use server';
 
-import { MAX_BLUR_LENGTH, MAX_IMAGE_SIZE } from '@/lib/constants/image';
+import { ASSET_UPLOAD_BATCH_SIZE, MAX_BLUR_LENGTH, MAX_IMAGE_SIZE } from '@/lib/constants/image';
 import { isContentImageScope } from '@/lib/content-editing-validation';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { createAssetUploadUrl } from '@/lib/storage/r2';
@@ -38,21 +38,8 @@ export interface IAssetUpload {
 const isDimension = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) > 0 && (value as number) <= MAX_IMAGE_DIMENSION;
 
-/**
- * Hands the browser a signed URL to upload one image straight to the assets bucket, so large
- * photos never pass through a serverless request (Vercel caps bodies at 4.5MB). The server picks
- * the key and signs the type, size and metadata, so the upload cannot land anywhere else or
- * carry anything else.
- */
-export async function createAssetUploadAction(
-  input: ICreateAssetUploadInput,
-): Promise<ActionResult<IAssetUpload>> {
-  const denied = await requireEditSession();
-  if (denied) {
-    return denied;
-  }
-
-  if (!isContentImageScope(input.scope)) {
+function validateImage(input: ICreateAssetUploadInput) {
+  if (!input || !isContentImageScope(input.scope)) {
     return validationError('Invalid image scope');
   }
   if (!Number.isInteger(input.size) || input.size <= 0 || input.size > MAX_IMAGE_SIZE) {
@@ -70,24 +57,40 @@ export async function createAssetUploadAction(
     return validationError('Invalid image preview');
   }
 
+  return null;
+}
+
+async function signImage(input: ICreateAssetUploadInput): Promise<IAssetUpload> {
+  const key = buildAssetKey({
+    entityId: typeof input.entityId === 'string' ? input.entityId : '',
+    imageId:
+      typeof input.imageId === 'string' && input.imageId ? input.imageId : generateEditorImageId(),
+    scope: input.scope,
+  });
+  const { url, headers } = await createAssetUploadUrl(key, {
+    size: input.size,
+    width: input.width,
+    height: input.height,
+    blur: input.blur,
+  });
+  return { key, uploadUrl: url, headers };
+}
+
+export async function createAssetUploadsAction(
+  inputs: ICreateAssetUploadInput[],
+): Promise<ActionResult<IAssetUpload[]>> {
+  const denied = await requireEditSession();
+  if (denied) return denied;
+  if (!Array.isArray(inputs) || !inputs.length || inputs.length > ASSET_UPLOAD_BATCH_SIZE) {
+    return validationError('Invalid upload batch size');
+  }
+  for (const input of inputs) {
+    const invalid = validateImage(input);
+    if (invalid) return invalid;
+  }
   try {
-    const key = buildAssetKey({
-      entityId: typeof input.entityId === 'string' ? input.entityId : '',
-      imageId:
-        typeof input.imageId === 'string' && input.imageId
-          ? input.imageId
-          : generateEditorImageId(),
-      scope: input.scope,
-    });
-    const { url, headers } = await createAssetUploadUrl(key, {
-      size: input.size,
-      width: input.width,
-      height: input.height,
-      blur: input.blur,
-    });
-    return { success: true, data: { key, uploadUrl: url, headers } };
+    return { success: true, data: await Promise.all(inputs.map(signImage)) };
   } catch (error) {
-    console.error('[assets] preparing upload failed', { scope: input.scope, error });
     return createActionError(error, 'Failed to prepare upload');
   }
 }

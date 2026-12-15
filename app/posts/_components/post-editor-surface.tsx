@@ -91,6 +91,7 @@ export default function PostEditorSurface({
   );
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
+  const uploadedImages = useRef(new Map<string, Blob>());
   const postDateInputRef = useRef<HTMLInputElement>(null);
 
   const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
@@ -121,6 +122,7 @@ export default function PostEditorSurface({
       success: isEdit ? 'Post updated' : 'Post published',
       errorFallback: 'Save failed',
       onSuccess: saved => {
+        uploadedImages.current.clear();
         setStagedImages([]);
         setMode('preview');
         // Adopt the revision we just wrote, so saving again without reopening
@@ -132,7 +134,11 @@ export default function PostEditorSurface({
         }
       },
       run: async () => {
-        await uploadStagedEditorImages({ images: stagedImages, content: mdxContent });
+        await uploadStagedEditorImages({
+          images: stagedImages,
+          content: mdxContent,
+          uploaded: uploadedImages.current,
+        });
 
         const payload = {
           title,

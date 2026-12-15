@@ -11,6 +11,9 @@ export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 // The blur data URL shares R2's 2KB custom metadata budget with the image dimensions.
 export const MAX_BLUR_LENGTH = 1024;
 
+export const ASSET_UPLOAD_BATCH_SIZE = 16;
+export const UPLOAD_URL_TTL_SECONDS = 10 * 60;
+
 // Picked file before compression. Phone photos and screenshots can exceed the stored
 // limit but re-encode well under it, so this only guards browser decode memory.
 export const MAX_SOURCE_IMAGE_SIZE = 50 * 1024 * 1024;
