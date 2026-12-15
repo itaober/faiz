@@ -3,6 +3,7 @@
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
 import { useEffect, useState } from 'react';
+import { photoLabels } from '@/lib/utils/editor-image';
 import { resolveEditorImageSrc } from './image-preview-store';
 import { useEditorEditable } from './use-editor-editable';
 
@@ -10,6 +11,7 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
   const src = typeof node.attrs.src === 'string' ? node.attrs.src : '';
   const alt = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
   const label = node.attrs.caption ?? alt;
+  const displayed = photoLabels(alt, node.attrs.caption);
   const editable = useEditorEditable(editor);
 
   // Decouple the input from the node attr so per-keystroke updates don't reset
@@ -23,9 +25,9 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
     <NodeViewWrapper as="figure" className="fz-editor-figure">
       <span data-photo-frame className="relative block max-w-full">
         {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
-        <img src={resolveEditorImageSrc(src)} alt={alt} draggable={false} />
+        <img src={resolveEditorImageSrc(src)} alt={displayed.alt} draggable={false} />
       </span>
-      {editable ? (
+      {editable && (
         <input
           className="fz-editor-figcaption"
           value={caption}
@@ -35,13 +37,14 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
           onChange={event => {
             setCaption(event.target.value);
             updateAttributes({
-              [node.attrs.caption == null ? 'alt' : 'caption']: event.target.value,
+              ['caption' in node.attrs ? 'caption' : 'alt']: event.target.value,
             });
           }}
         />
-      ) : label ? (
-        <figcaption className="fz-editor-figcaption">{label}</figcaption>
-      ) : null}
+      )}
+      {!editable && displayed.caption && (
+        <figcaption className="fz-editor-figcaption">{displayed.caption}</figcaption>
+      )}
     </NodeViewWrapper>
   );
 }

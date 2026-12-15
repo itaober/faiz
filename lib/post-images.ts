@@ -1,13 +1,16 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 
 import { parseMdx } from './mdx-editing.ts';
+import { expressionParser } from './mdx-expression-parser.ts';
 import {
   escapeMdxAttribute,
   formatMarkdownImage,
   type MdxImageGalleryItem,
 } from './utils/editor-image.ts';
 
-type Nodes = ReturnType<typeof parseMdx>['children'][number];
+type PhotoDocument = ReturnType<typeof parseMdx>;
+type Nodes = PhotoDocument['children'][number];
+type PhotoContainer = Nodes | PhotoDocument | null;
 type Photo = MdxImageGalleryItem;
 
 export function readPhotoList(value: unknown): Photo[] | null {
@@ -46,7 +49,7 @@ export const singlePhotoMarkup = ({ src, alt, caption }: Photo, standalone = tru
 };
 
 export const galleryMarkup = (images: Photo[]) => {
-  // The MDX brace scanner also counts braces inside strings.
+  // Keep literal braces in labels distinct from MDX expression delimiters.
   const json = JSON.stringify(images).replace(/"(?:\\.|[^"\\])*"/g, literal =>
     literal.replace(/[<>{}]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`),
   );
@@ -81,8 +84,7 @@ function photoFromAttributes(
   return photo.src ? photo : null;
 }
 
-// The only accepted expression is a complete JSON array. Reading its source also
-// accepts old captions with unmatched braces, which MDX's lightweight scanner cannot parse.
+// Gallery expressions are data only when the entire attribute is a JSON array.
 function literalGallery(source: string) {
   const json = /^<ImageGallery\s+images\s*=\s*\{\s*(\[[\s\S]*\])\s*\}\s*\/>$/.exec(source)?.[1];
   if (!json) return null;
@@ -105,7 +107,7 @@ export function postImageBlock(name: string, source: string) {
 
 function singlePhotoBlock(source: string) {
   try {
-    const { children } = parseMdx(source);
+    const { children } = parsePhotoDocument(source);
     const [node] = children;
     if (children.length !== 1 || node?.type !== 'mdxJsxFlowElement' || node.children.length)
       return null;
@@ -125,6 +127,25 @@ function originalPhoto(node: Nodes, source: string, from: number, to: number, ma
   return singlePhoto(paragraph.children[0]);
 }
 
+function parsePhotoDocument(source: string) {
+  // A brace in a string can make a brace-only scan consume the next component without throwing.
+  if (!source.includes('{')) return parseMdx(source);
+  try {
+    return parseMdx(source, expressionParser);
+  } catch {
+    return parseMdx(source);
+  }
+}
+
+function childPhotoContainer(node: Nodes, container: PhotoContainer): PhotoContainer {
+  if (node.type === 'blockquote' || node.type === 'listItem') return node;
+  if (node.type !== 'paragraph') return null;
+  const photosOnly = node.children.every(child =>
+    child.type === 'text' ? !child.value.trim() : singlePhoto(child) !== null,
+  );
+  return photosOnly ? container : null;
+}
+
 // Only adjacent photo ranges separated by whitespace belong to a legacy run.
 // JSX, expressions and code are opaque. A new standalone image ends any old run.
 export function preparePhotoMarkup(
@@ -132,22 +153,19 @@ export function preparePhotoMarkup(
   mode: 'legacy' | 'edit' | 'preserve' | 'markdown',
 ) {
   if (!/<Image(?:Gallery)?\b|!\[/.test(source)) return source;
-  let tree: ReturnType<typeof parseMdx>;
+  let tree: PhotoDocument;
   let masked = false;
   try {
-    tree = parseMdx(source);
+    tree = parsePhotoDocument(source);
   } catch {
     // Older markdown labels may contain literal MDX punctuation. Locate images on
     // a same-length copy; only a real image in the MDX tree gets rewritten.
-    const forParsing = source
-      .replace(/!\[(?:\\.|[^\\\]\n])*\]\(/g, label => label.replace(/[<>{}]/g, 'x'))
-      .replace(
-        /<ImageGallery\s+images\s*=\s*\{\s*\[(?:"(?:\\.|[^"\\])*"|[^"\]])*\]\s*\}\s*\/>/g,
-        tag => tag.replace(/"(?:\\.|[^"\\])*"/g, literal => literal.replace(/[{}]/g, 'x')),
-      );
+    const forParsing = source.replace(/!\[(?:\\.|[^\\\]\n])*\]\(/g, label =>
+      label.replace(/[<>{}]/g, 'x'),
+    );
     if (forParsing === source) return source;
     try {
-      tree = parseMdx(forParsing);
+      tree = parsePhotoDocument(forParsing);
       masked = true;
     } catch {
       return source;
@@ -158,12 +176,12 @@ export function preparePhotoMarkup(
     to: number;
     photos: Photo[];
     text: string;
-    container: Nodes | typeof tree;
+    container: PhotoContainer;
   }[] = [];
   function recordPhoto(
     photo: Photo,
     node: Nodes,
-    container: Nodes | typeof tree,
+    container: PhotoContainer,
     from: number,
     to: number,
   ) {
@@ -173,7 +191,12 @@ export function preparePhotoMarkup(
     )
       return;
     const prev = edits.at(-1);
-    if (mode === 'legacy' && prev?.container === container && !source.slice(prev.to, from).trim()) {
+    if (
+      mode === 'legacy' &&
+      container &&
+      prev?.container === container &&
+      !source.slice(prev.to, from).trim()
+    ) {
       prev.to = to;
       prev.photos.push(photo);
       return;
@@ -193,7 +216,7 @@ export function preparePhotoMarkup(
     return photo ? [photo] : null;
   }
 
-  function visit(node: Nodes, container: Nodes | typeof tree) {
+  function visit(node: Nodes, container: PhotoContainer) {
     const from = node.position?.start.offset;
     const to = node.position?.end.offset;
     if (from === undefined || to === undefined) return;
@@ -214,7 +237,7 @@ export function preparePhotoMarkup(
       }
     }
     if ('children' in node && !node.type.startsWith('mdx')) {
-      const parent = node.type === 'paragraph' ? container : node;
+      const parent = childPhotoContainer(node, container);
       for (const child of node.children) visit(child, parent);
     }
   }

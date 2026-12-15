@@ -372,9 +372,8 @@ export const markdownTodoListsToMdx = (value: string) =>
   );
 
 /**
- * Parses MDX as the site's compiler reads it, minus evaluating expressions (no acorn, which
- * would add about 40KB gzip to the editor): `{…}` is matched by braces, unless `acorn` (from
- * {@link loadAcorn}) is given. Throws on invalid MDX, with the failing line on the error.
+ * Parses MDX without evaluating expressions. By default `{…}` is matched by braces; pass
+ * acorn to parse JavaScript expressions with JSX. Throws with the failing line on invalid MDX.
  */
 export const parseMdx = (source: string, acorn?: Acorn) =>
   fromMarkdown(source, {
@@ -384,11 +383,9 @@ export const parseMdx = (source: string, acorn?: Acorn) =>
 
 export type Acorn = NonNullable<Parameters<typeof mdxExpression>[0]>['acorn'];
 
-/** acorn with JSX, as the site's compiler reads expressions; loaded only when asked for. */
-export const loadAcorn = async (): Promise<Acorn> => {
-  const [{ Parser }, { default: jsx }] = await Promise.all([import('acorn'), import('acorn-jsx')]);
-  return Parser.extend(jsx());
-};
+/** Loads the shared JSX expression parser for asynchronous callers. */
+export const loadAcorn = async (): Promise<Acorn> =>
+  (await import('./mdx-expression-parser.ts')).expressionParser;
 
 type MdxNode = ReturnType<typeof parseMdx>['children'][number];
 

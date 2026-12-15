@@ -15,6 +15,7 @@ import type { IPreviewRect } from '@/components/preview/context';
 import { toPreviewRect } from '@/components/preview/geometry';
 import { PREVIEW_DURATION_MS, PREVIEW_EASING } from '@/components/preview/spring';
 import { cn } from '@/lib/utils';
+import { photoKeys } from '@/lib/utils/editor-image';
 
 import { type GalleryImage, getRatio, MAX_RATIO, MIN_RATIO } from './sizing.ts';
 
@@ -175,6 +176,7 @@ export default function ImageStrip({ ref, items, center, renderImage, onOpen }: 
     }
   };
 
+  const keys = photoKeys(items);
   return (
     <span
       className="group/strip relative block"
@@ -199,7 +201,7 @@ export default function ImageStrip({ ref, items, center, renderImage, onOpen }: 
           const ratio = getRatio(item);
           return (
             <span
-              key={item.src}
+              key={keys[itemIndex]}
               className={cn(
                 'block max-w-(--strip-slot-w) shrink-0 snap-start',
                 center && 'first:ms-auto last:me-auto',

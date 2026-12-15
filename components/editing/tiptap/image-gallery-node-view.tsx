@@ -7,7 +7,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import ImageGallery from '@/components/image-gallery';
 import { cn } from '@/lib/utils';
-import type { MdxImageGalleryItem } from '@/lib/utils/editor-image';
+import { type MdxImageGalleryItem, photoKeys, photoLabels } from '@/lib/utils/editor-image';
 import { IMAGE_FILE_ACCEPT } from '@/lib/utils/image';
 
 import { galleryIndex, markGalleryChange } from './gallery-selection';
@@ -58,31 +58,33 @@ export function ImageGalleryNodeView({
     return (
       <NodeViewWrapper className="my-4">
         <ImageGallery
-          items={images.map(image => {
-            const label = image.alt || image.caption;
-            return {
-              src: resolveEditorImageSrc(image.src),
-              alt: label || 'Content image',
-              caption: image.caption || label || undefined,
-            };
-          })}
+          items={images.map(image => ({
+            src: resolveEditorImageSrc(image.src),
+            ...photoLabels(image.alt, image.caption),
+          }))}
           layout="post"
         />
       </NodeViewWrapper>
     );
   }
 
+  const keys = photoKeys(images);
+  const pos = getPos();
+  const nativeReorder =
+    node.type.spec.draggable || (pos !== undefined && editor.state.doc.resolve(pos).depth > 0);
   const selected = images[safeIndex];
   const caption = selected.caption ?? selected.alt ?? '';
 
   const setImages = (next: MdxImageGalleryItem[]) => updateAttributes({ images: next });
 
+  const captionAttribute =
+    'caption' in (editor.schema.nodes.image.spec.attrs ?? {}) || selected.caption != null
+      ? 'caption'
+      : 'alt';
   const updateCaption = (value: string) =>
     setImages(
       images.map((image, index) =>
-        index === safeIndex
-          ? { ...image, [image.caption == null ? 'alt' : 'caption']: value }
-          : image,
+        index === safeIndex ? { ...image, [captionAttribute]: value } : image,
       ),
     );
 
@@ -141,7 +143,7 @@ export function ImageGalleryNodeView({
         {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
         <img
           src={resolveEditorImageSrc(selected.src)}
-          alt={selected.alt || caption}
+          alt={photoLabels(selected.alt, selected.caption).alt}
           draggable={false}
           className="absolute inset-0 h-full w-full object-contain"
         />
@@ -166,14 +168,17 @@ export function ImageGalleryNodeView({
         {images.map((image, index) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: drag-to-reorder is inherently pointer-only; the button inside handles selection
           <div
-            key={image.src}
+            key={keys[index]}
             data-gallery-interactive
             data-photo-thumb={index}
-            draggable={Boolean(node.type.spec.draggable)}
+            draggable={nativeReorder}
             onDragStart={event => {
-              if (!node.type.spec.draggable) return;
+              if (!nativeReorder) return;
               dragIndexRef.current = index;
               event.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={() => {
+              dragIndexRef.current = null;
             }}
             onDragOver={event => {
               if (dragIndexRef.current !== null) {

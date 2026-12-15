@@ -3,6 +3,7 @@ import { MarkdownManager } from '@tiptap/markdown';
 
 import { matchLinkCardMarkup } from './link-card.ts';
 import { isReadableMdxBlock, readMdxBlock } from './mdx-editing.ts';
+import { expressionParser } from './mdx-expression-parser.ts';
 import { postImageBlock } from './post-images.ts';
 
 // Text the editor writes is literal, but MDX reads a bare `{` or `}` as an expression and the
@@ -57,7 +58,7 @@ const CLIPBOARD_NONCE = Array.from(crypto.getRandomValues(new Uint32Array(4)), n
 // CheckboxRoot and Link become markdown before parsing; any still here couldn't, so they
 // stay verbatim too.
 const readBlock = (source: string) => {
-  const block = readMdxBlock(source);
+  const block = readMdxBlock(source, expressionParser);
   return block && !(block.name === 'LinkCard' && matchLinkCardMarkup(source)) ? block : null;
 };
 

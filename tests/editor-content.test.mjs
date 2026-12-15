@@ -145,3 +145,41 @@ test('a todo list and an image caption inside another component survive load and
     columns,
   );
 });
+
+test('a JSX expression with a quoted brace leaves nearby photos editable and exportable', () => {
+  const component = '<Comp caption={"a } b"} />';
+  const markdown = '![one](a.webp)\n\n![two](b.webp)';
+  const source = `${component}\n\n${markdown}`;
+  const grouped = groupConsecutiveMdxImages(source);
+  assert.ok(grouped.startsWith(`${component}\n\n<ImageGallery `));
+  assert.equal(mdxImagesToMarkdown(grouped), source);
+  assert.equal(
+    preparePhotoMarkup(source, 'edit'),
+    [
+      component,
+      '<Image src="a.webp" alt="one" standalone />',
+      '<Image src="b.webp" alt="two" standalone />',
+    ].join('\n\n'),
+  );
+});
+
+test('separate JSX attributes cannot swallow the photo blocks between them', () => {
+  const before = '<Comp caption={"{ marking the opening"} />';
+  const after = '<Comp caption={{ label: "closing }" }} />';
+  const photos = '![one](a.webp)\n\n![two](b.webp)';
+  const grouped = groupConsecutiveMdxImages([before, photos, after].join('\n\n'));
+  assert.equal(grouped, [before, groupConsecutiveMdxImages(photos), after].join('\n\n'));
+});
+
+test('only photo-only paragraphs participate in a legacy photo run', () => {
+  const photos = '![one](a.webp) ![two](b.webp)';
+  assert.match(groupConsecutiveMdxImages(photos), /^<ImageGallery /);
+  for (const source of [
+    `Look ${photos} here`,
+    'Look ![one](a.webp)\n\n![two](b.webp)',
+    '![one](a.webp)\n\n![two](b.webp) here',
+    `*${photos}*`,
+  ]) {
+    assert.equal(groupConsecutiveMdxImages(source), normalizeEditorImageMarkup(source));
+  }
+});

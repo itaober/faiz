@@ -586,3 +586,16 @@ test('a pasted image or gallery alt cannot open a JSX line in the saved MDX', as
   await assertCompilableMdx(page);
   await assertCompilableMdx(gallery);
 });
+
+test('opening an article with braces in other JSX still exposes the photos between them', () => {
+  const before = '<Comp caption={"{"} />';
+  const after = '<Comp caption={"}"} />';
+  const source = [before, '![one](a.webp)', '![two](b.webp)', after].join('\n\n');
+  const editable = preparePhotoMarkup(source, 'legacy');
+  const doc = postManager.parse(mdxToEditorMarkdown(editable));
+  assert.deepEqual(
+    doc.content.map(node => node.type),
+    ['mdxBlock', 'imageGallery', 'mdxBlock'],
+  );
+  assert.equal(savePost(postManager.serialize(doc)).trim(), editable);
+});

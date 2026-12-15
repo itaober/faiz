@@ -89,6 +89,21 @@ export const mergeByKey = <T extends { key: string }, S extends { key: string }>
 export const unescapeMarkdownValue = (value: string) =>
   value.replace(/\\([\\`*_{}[\]()#+\-.!_>])/g, '$1');
 
+export function photoLabels(alt?: string | null, caption?: string | null) {
+  const description = typeof alt === 'string' ? unescapeMarkdownValue(alt).trim() : '';
+  const label = typeof caption === 'string' ? unescapeMarkdownValue(caption).trim() : description;
+  return { alt: description || label || 'Content image', caption: label };
+}
+
+export function photoKeys(images: ReadonlyArray<{ src: string }>) {
+  const occurrences = new Map<string, number>();
+  return images.map(({ src }) => {
+    const count = occurrences.get(src) ?? 0;
+    occurrences.set(src, count + 1);
+    return `${count}:${src}`;
+  });
+}
+
 /**
  * Markdown for an editor image. Alt and src come from the document, which a paste can fill
  * with anything: a newline or an unescaped `]`/`)` would stop the save from turning it into
