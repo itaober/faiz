@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useEditMode } from '@/components/edit-mode-context';
@@ -19,6 +19,16 @@ export interface EditorTask<T> {
   errorFallback?: string;
 }
 
+function useBusyFlag() {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const update = useCallback((value: boolean) => {
+    busyRef.current = value;
+    setBusy(value);
+  }, []);
+  return [busy, busyRef, update] as const;
+}
+
 /**
  * Shared editing-session lifecycle for the content surfaces (post / memo / page
  * / record). Owns the settings + confirm drawer state and the submitting /
@@ -31,7 +41,8 @@ export function useContentEditor() {
   const { isSignedIn, markSignedOut } = useEditMode();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, submittingRef, setIsSubmitting] = useBusyFlag();
+  const [processingImages, processingRef, updateProcessing] = useBusyFlag();
   const [isDeleting, setIsDeleting] = useState(false);
 
   const runTask = <T>(task: EditorTask<T>, setBusy: (busy: boolean) => void) => {
@@ -71,6 +82,11 @@ export function useContentEditor() {
     confirmOpen,
     setConfirmOpen,
     isSubmitting,
+    activity: {
+      busy: processingImages || isSubmitting,
+      isBusy: () => processingRef.current || submittingRef.current,
+    },
+    updateProcessing,
     isDeleting,
     submit: <T>(task: EditorTask<T>) => runTask(task, setIsSubmitting),
     remove: <T>(task: EditorTask<T>) => runTask(task, setIsDeleting),

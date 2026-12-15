@@ -16,7 +16,6 @@ import { useDockedActionBar } from '@/components/editing/edit-session';
 import { resolveEditorImageSrc } from '@/components/editing/tiptap/image-preview-store';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
-import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import type { Memo } from '@/lib/data/memos';
 import { unwrapActionResult } from '@/lib/types/action-result';
@@ -58,20 +57,20 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     setSettingsOpen: setIsSettingsOpen,
     confirmOpen: isDeleteOpen,
     setConfirmOpen: setIsDeleteOpen,
+    activity,
     isSubmitting,
+    updateProcessing,
     isDeleting,
     submit,
     remove,
   } = useContentEditor();
   const [draftId] = useState(generateMemoDraftId);
   const [imageUploadRequestId, setImageUploadRequestId] = useState(0);
-  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
 
   const isEditMode = !!memo;
   const entityId = memo?.id || draftId;
 
   const handleSubmit = () => {
-    if (processingRef.current || isSubmitting) return;
     // Validate only once signed in, so a signed-out save still routes to the
     // edit-key drawer first.
     if (isSignedIn && !content.trim() && attachments.length === 0) {
@@ -140,8 +139,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     });
   };
 
-  const isDisabled =
-    processingPhotos || isSubmitting || (!content.trim() && attachments.length === 0);
+  const isDisabled = activity.busy || (!content.trim() && attachments.length === 0);
   const tools: ActionBarTool[] = isEditMode
     ? [
         {
@@ -204,7 +202,7 @@ export default function MemoEditorSurface({ memo, onCancel }: IMemoEditorSurface
     onSignIn: () => setIsSettingsOpen(true),
     mode,
     onModeChange: setMode,
-    modeDisabled: processingPhotos || isSubmitting,
+    activity,
     tools,
     onExit: onCancel,
     onSave: handleSubmit,

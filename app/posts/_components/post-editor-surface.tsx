@@ -12,7 +12,6 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
-import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
 import {
@@ -75,7 +74,9 @@ export default function PostEditorSurface({
     setSettingsOpen,
     confirmOpen,
     setConfirmOpen,
+    activity,
     isSubmitting,
+    updateProcessing,
     isDeleting,
     submit,
     remove,
@@ -94,8 +95,7 @@ export default function PostEditorSurface({
 
   const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
   const uploadEntityId = slug;
-  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
-  const isSaveDisabled = processingPhotos || isSubmitting || !title.trim() || !content.trim();
+  const isSaveDisabled = activity.busy || !title.trim() || !content.trim();
   const isPreview = mode === 'preview';
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
@@ -115,7 +115,6 @@ export default function PostEditorSurface({
   };
 
   const handleSubmit = () => {
-    if (processingRef.current || isSubmitting) return;
     const mdxContent = markdownTodoListsToMdx(preparePhotoMarkup(content, 'edit'));
     submit<IPostSaveResult | undefined>({
       loading: isEdit ? 'Updating...' : 'Publishing...',
@@ -247,14 +246,10 @@ export default function PostEditorSurface({
     isSignedIn,
     onSignIn: () => setSettingsOpen(true),
     mode,
-    modeDisabled: processingPhotos || isSubmitting,
-    onModeChange: next => {
-      if (!processingRef.current && !isSubmitting) setMode(next);
-    },
+    activity,
+    onModeChange: setMode,
     tools,
-    onExit: () => {
-      if (!processingRef.current && !isSubmitting) onExit();
-    },
+    onExit,
     onSave: handleSubmit,
     saveLabel: isEdit ? 'Save' : 'Publish',
     saveDisabled: isSaveDisabled,

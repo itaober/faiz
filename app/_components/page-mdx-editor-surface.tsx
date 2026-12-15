@@ -8,7 +8,6 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
-import { useImageProcessing } from '@/components/editing/use-image-processing';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
 import { type IPageSaveResult, updatePageAction } from '@/lib/actions/edit-page';
@@ -40,18 +39,17 @@ export default function PageMdxEditorSurface({
   const [mode, setMode] = useState<EditViewMode>(() =>
     isMobileViewport() ? 'wysiwyg' : 'preview',
   );
-  const { settingsOpen, setSettingsOpen, isSubmitting, submit } = useContentEditor();
+  const { activity, settingsOpen, setSettingsOpen, isSubmitting, submit, updateProcessing } =
+    useContentEditor();
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftContent, setDraftContent] = useState(() => mdxToEditorMarkdown(initialContent));
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
-  const { processingPhotos, processingRef, updateProcessing } = useImageProcessing();
   const context = page === 'about' ? 'About' : 'Lines';
-  const isSaveDisabled = processingPhotos || isSubmitting || !draftTitle.trim();
+  const isSaveDisabled = activity.busy || !draftTitle.trim();
   const readOnlyTitle = mode === 'preview';
 
   const handleSubmit = () => {
-    if (processingRef.current || isSubmitting) return;
     submit<IPageSaveResult | undefined>({
       loading: 'Saving...',
       success: 'Page saved',
@@ -83,7 +81,7 @@ export default function PageMdxEditorSurface({
     onSignIn: () => setSettingsOpen(true),
     mode,
     onModeChange: setMode,
-    modeDisabled: processingPhotos || isSubmitting,
+    activity,
     onExit: () => setEditMode(false),
     onSave: handleSubmit,
     saveDisabled: isSaveDisabled,
