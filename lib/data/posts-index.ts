@@ -2,7 +2,7 @@ import { newestFirst } from '../created-time.ts';
 import type { PostList, PostMeta } from './data.ts';
 
 /** Pinned first, then newest by created time. */
-export const sortPosts = (posts: PostList): PostList => {
+export const sortPosts = <T extends PostMeta>(posts: T[]): T[] => {
   const byTime = newestFirst(posts);
   return [...posts].sort((a, b) => {
     if (a.pinned && !b.pinned) {

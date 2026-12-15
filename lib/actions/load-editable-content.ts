@@ -5,6 +5,8 @@ import { headers } from 'next/headers';
 
 import { type EditablePage, isEditablePage } from '@/lib/content-editing-validation';
 import { CONTENT_KEYS } from '@/lib/content-keys';
+import { publishedPostContent } from '@/lib/data/mdx';
+import { isStoredPostSlug } from '@/lib/post-slug';
 import { createRateLimiter } from '@/lib/server/rate-limit';
 import { readContentForUpdate } from '@/lib/storage/r2';
 import {
@@ -24,17 +26,17 @@ export interface EditableContent {
   revision: string;
 }
 
-const POST_SLUG_PATTERN = /^[a-z0-9-]+$/;
-
 // Each call is an uncached storage read, and it needs no sign-in, so it is capped like sign-in is.
 const allowLoad = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
 
 const resolveKey = (target: EditableContentTarget) => {
-  if (target.kind === 'page') {
+  if (target?.kind === 'page') {
     return isEditablePage(target.page) ? CONTENT_KEYS.page(target.page) : null;
   }
 
-  return POST_SLUG_PATTERN.test(target.slug) ? CONTENT_KEYS.post(target.slug) : null;
+  return target?.kind === 'post' && isStoredPostSlug(target.slug)
+    ? CONTENT_KEYS.post(target.slug)
+    : null;
 };
 
 /**
@@ -69,9 +71,14 @@ export async function loadEditableContentAction(
       return notFoundError('Content not found');
     }
 
+    const parsed =
+      target.kind === 'post'
+        ? await publishedPostContent(target.slug, file.text)
+        : matter(file.text);
+    if (!parsed) return notFoundError('Content not found');
     return {
       success: true,
-      data: { content: matter(file.text).content, revision: file.revision },
+      data: { content: parsed.content, revision: file.revision },
     };
   } catch (error) {
     console.error('[editor] loading content failed', { key, error });

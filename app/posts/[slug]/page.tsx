@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { MDX } from '@/components/mdx';
 import MotionWrapper from '@/components/motion-wrapper';
-import { getPostListInfo } from '@/lib/data/data';
+import { getPostIndexInfo, getPostListInfo } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
+import { isStoredPostSlug } from '@/lib/post-slug';
 import { buildDescription, buildPageMetadata } from '@/lib/utils/seo';
 
 import PostDetailInlineSection from '../_components/post-detail-inline-section';
@@ -26,8 +27,13 @@ export async function generateStaticParams() {
 }
 
 async function getPost(slug: string) {
+  if (!isStoredPostSlug(slug)) notFound();
   const post = await getPostMDX(slug);
   if (!post) {
+    const posts = await getPostIndexInfo();
+    const owner = posts?.find(item => item.aliases?.some(alias => alias.slug === slug));
+    if (owner && owner.slug !== slug && isStoredPostSlug(owner.slug))
+      redirect(`/posts/${encodeURIComponent(owner.slug)}`);
     notFound();
   }
   return post;
@@ -35,7 +41,8 @@ async function getPost(slug: string) {
 
 export async function generateMetadata({ params }: IPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getPost(slug);
+  const post = isStoredPostSlug(slug) && (await getPostMDX(slug));
+  if (!post) return {};
   const description = buildDescription(post.content, post.data.title);
   const base = buildPageMetadata({
     title: post.data.title,
