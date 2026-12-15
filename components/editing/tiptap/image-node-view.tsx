@@ -2,9 +2,9 @@
 
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
-import { useEffect, useState } from 'react';
 import { photoLabels } from '@/lib/utils/editor-image';
 import { resolveEditorImageSrc } from './image-preview-store';
+import { PhotoCaptionInput } from './photo-caption-input';
 import { useEditorEditable } from './use-editor-editable';
 
 export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps) {
@@ -14,13 +14,6 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
   const displayed = photoLabels(alt, node.attrs.caption);
   const editable = useEditorEditable(editor);
 
-  // Decouple the input from the node attr so per-keystroke updates don't reset
-  // the caret; resync when the attr changes externally (undo, mode switch).
-  const [caption, setCaption] = useState(label);
-  useEffect(() => {
-    setCaption(label);
-  }, [label]);
-
   return (
     <NodeViewWrapper as="figure" className="fz-editor-figure">
       <span data-photo-frame className="relative block max-w-full">
@@ -28,18 +21,13 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
         <img src={resolveEditorImageSrc(src)} alt={displayed.alt} draggable={false} />
       </span>
       {editable && (
-        <input
+        <PhotoCaptionInput
+          key={src}
           className="fz-editor-figcaption"
-          value={caption}
-          placeholder="Add a caption…"
-          aria-label="Image caption"
-          onMouseDown={event => event.stopPropagation()}
-          onChange={event => {
-            setCaption(event.target.value);
-            updateAttributes({
-              ['caption' in node.attrs ? 'caption' : 'alt']: event.target.value,
-            });
-          }}
+          value={label}
+          onCommit={value =>
+            updateAttributes({ ['caption' in node.attrs ? 'caption' : 'alt']: value })
+          }
         />
       )}
       {!editable && displayed.caption && (

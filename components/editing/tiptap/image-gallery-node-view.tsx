@@ -14,6 +14,7 @@ import { galleryIndex, markGalleryChange } from './gallery-selection';
 import { getGalleryStaging } from './gallery-staging-store';
 import { parseGalleryImages } from './image-gallery-extension';
 import { resolveEditorImageSrc } from './image-preview-store';
+import { PhotoCaptionInput } from './photo-caption-input';
 import { useEditorEditable } from './use-editor-editable';
 
 /**
@@ -150,14 +151,11 @@ export function ImageGalleryNodeView({
       </div>
 
       <div className="relative mt-2 min-h-5 w-full max-w-xl">
-        <input
-          data-gallery-interactive
+        <PhotoCaptionInput
+          key={keys[safeIndex]}
           className="text-muted-foreground focus:text-foreground placeholder:text-muted-foreground/55 w-full truncate border-none bg-transparent px-10 text-center text-sm outline-none"
           value={caption}
-          placeholder="Add a caption…"
-          aria-label="Image caption"
-          onMouseDown={event => event.stopPropagation()}
-          onChange={event => updateCaption(event.target.value)}
+          onCommit={updateCaption}
         />
         <span className="text-muted-foreground/70 pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 font-mono text-xs">
           {safeIndex + 1}/{count}
