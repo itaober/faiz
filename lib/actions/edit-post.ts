@@ -5,7 +5,12 @@ import { revalidatePath } from 'next/cache';
 
 import { CONTENT_KEYS } from '@/lib/content-keys';
 import { type PostIndex, PostIndexSchema, type PostMeta, PostMetaSchema } from '@/lib/data/data';
-import { ownsPostSlug, type PostAlias, renamedAliases } from '@/lib/data/post-rename';
+import {
+  canonicalPostAt,
+  ownsPostSlug,
+  type PostAlias,
+  renamedAliases,
+} from '@/lib/data/post-rename';
 import {
   removePost,
   replacePost,
@@ -125,13 +130,14 @@ const readPostList = async (): Promise<IndexSnapshot> => {
  */
 const savePostsIndex = async (
   snapshot: IndexSnapshot,
-  mutate: (posts: PostIndex) => PostIndex | Promise<PostIndex>,
+  mutate: (posts: PostIndex, replayed: boolean) => PostIndex | Promise<PostIndex>,
 ) => {
   for (let attempt = 0; ; attempt++) {
     const { posts, revision } = attempt === 0 ? snapshot : await readPostList();
-    const next = sortPosts(await mutate(posts));
+    const next = await mutate(posts, attempt > 0);
+    if (next === posts) return;
     try {
-      await writeContentJson(CONTENT_KEYS.postsIndex, next, revision);
+      await writeContentJson(CONTENT_KEYS.postsIndex, sortPosts(next), revision);
       return;
     } catch (error) {
       const isConflict = error instanceof StorageError && error.status === 412;
@@ -324,6 +330,47 @@ async function publishNewAddress(
   }
 }
 
+async function readMatchingEdit(post: PostMeta, content: string): Promise<IPostSaveResult> {
+  const file = await readPostFile(post.slug);
+  if (!file?.text) return conflict();
+  // Rebuild the original write with its timestamp; every other field and the body must match.
+  const { updatedTime } = matter(file.text).data;
+  if (typeof updatedTime !== 'string') return conflict();
+  const saved = { ...post, updatedTime };
+  if (file.text !== (await serializeMdx(saved, content))) return conflict();
+  return { post: saved, revision: file.revision };
+}
+
+async function savePostEdit(
+  index: IndexSnapshot,
+  post: PostMeta,
+  content: string,
+  revision: string,
+) {
+  let recovery: IndexSnapshot | undefined;
+  let saved: IPostSaveResult;
+  try {
+    const written = await writeMdx(CONTENT_KEYS.post(post.slug), post, content, revision);
+    saved = { post, revision: written.revision };
+  } catch (error) {
+    if (!(error instanceof StorageError && error.status === 412)) throw error;
+    recovery = await readPostList();
+    saved = await readMatchingEdit(post, content);
+  }
+
+  await savePostsIndex(recovery ?? index, async (current, replayed) => {
+    const owner = canonicalPostAt(current, post.slug);
+    if (!owner || (replayed && (await readPostFile(post.slug))?.revision !== saved.revision))
+      return conflict();
+    if (recovery || replayed) {
+      const metadata = (item: PostMeta) => JSON.stringify(PostMetaSchema.parse(item));
+      if (metadata(owner) === metadata(saved.post)) return current;
+    }
+    return replacePost(current, post.slug, { ...owner, ...saved.post });
+  });
+  return saved;
+}
+
 export async function updatePostAction(
   input: IUpdatePostInput,
 ): Promise<ActionResult<IPostSaveResult>> {
@@ -368,16 +415,10 @@ export async function updatePostAction(
       });
       return { success: true, data: { post, revision: written.revision } };
     }
-    stage = 'write post';
-    const written = await writeMdx(CONTENT_KEYS.post(slug), post, input.content, input.revision);
-    stage = 'write index';
-    await savePostsIndex(index, current => {
-      const source = current.find(item => item.slug === originalSlug);
-      if (!source) return conflict();
-      return replacePost(current, originalSlug, { ...source, ...post });
-    });
+    stage = 'save post edit';
+    const saved = await savePostEdit(index, post, input.content, input.revision);
     revalidatePosts(slug);
-    return { success: true, data: { post, revision: written.revision } };
+    return { success: true, data: saved };
   } catch (error) {
     console.error('[posts] update failed', { slug, originalSlug, stage, error });
     return createActionError(error, 'Failed to update post');

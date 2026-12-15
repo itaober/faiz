@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ownsPostSlug, renamedAliases } from '../lib/data/post-rename.ts';
+import { canonicalPostAt, ownsPostSlug, renamedAliases } from '../lib/data/post-rename.ts';
 import {
   isPostSlug,
   isStoredPostSlug,
@@ -48,4 +48,15 @@ test('repeated renames keep old links, and promoting an alias removes it from hi
     { slug: 'photo-walk', revision: 'v2' },
     { slug: 'spring-walk', revision: 'v3' },
   ]);
+});
+
+test('an edit can recover only at its sole canonical address', () => {
+  const album = { slug: 'gallery', aliases: [{ slug: 'old-name', revision: 'v1' }] };
+  const other = { slug: 'other' };
+  assert.equal(canonicalPostAt([other, album], 'gallery'), album);
+  assert.equal(canonicalPostAt([album], 'old-name'), undefined);
+  assert.equal(canonicalPostAt([other], 'gallery'), undefined);
+  const collision = { ...other, aliases: [{ slug: 'gallery', revision: 'v2' }] };
+  assert.equal(canonicalPostAt([album, collision], 'gallery'), undefined);
+  assert.equal(canonicalPostAt([collision, album], 'gallery'), undefined);
 });
