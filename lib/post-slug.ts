@@ -24,3 +24,12 @@ export const isStoredPostSlug = (value: unknown): value is string =>
 
 export const isValidPostSlug = (value: unknown, original?: string): boolean =>
   isPostSlug(value) || (value === original && isStoredPostSlug(original));
+
+export function parsePostRoute(value: string) {
+  try {
+    const slug = decodeURIComponent(value);
+    return isStoredPostSlug(slug) ? slug : null;
+  } catch {
+    return null;
+  }
+}

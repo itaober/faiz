@@ -7,6 +7,7 @@ import {
   isStoredPostSlug,
   isValidPostSlug,
   MAX_POST_SLUG_LENGTH,
+  parsePostRoute,
   suggestPostSlug,
 } from '../lib/post-slug.ts';
 
@@ -25,6 +26,15 @@ test('only ASCII titles suggest a single available route segment', () => {
     assert.ok(isValidPostSlug(legacy, legacy));
     assert.equal(isValidPostSlug(legacy), false);
     assert.equal(isValidPostSlug(legacy, 'other'), false);
+  }
+});
+
+test('post routes accept raw or encoded legacy names but never nested or malformed segments', () => {
+  const legacy = '相册_2024--冬';
+  assert.equal(parsePostRoute(legacy), legacy);
+  assert.equal(parsePostRoute(encodeURIComponent(legacy)), legacy);
+  for (const invalid of ['%E7', '%2e%2e', 'a%2fb', 'a%252fb', 'a%5cb', '%6Eew']) {
+    assert.equal(parsePostRoute(invalid), null);
   }
 });
 
