@@ -6,6 +6,7 @@ import {
   type SetStateAction,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
 } from 'react';
 
@@ -42,7 +43,7 @@ export function useDockedActionBar(
   const latest = useRef(config);
   const published = useRef<ActionBarSession | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = config;
   });
 
@@ -84,7 +85,7 @@ export function useDockedActionBar(
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: signature is the change digest that drives re-publishing; the body deliberately reads latest.current
-  useEffect(() => {
+  useLayoutEffect(() => {
     const whenIdle = (run: () => void) => {
       if (!latest.current.activity?.isBusy()) run();
     };

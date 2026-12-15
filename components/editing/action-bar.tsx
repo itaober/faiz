@@ -135,7 +135,7 @@ export default function ActionBar({
       return;
     }
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat) {
+      if (event.key !== 'Escape' || event.repeat || event.isComposing) {
         return;
       }
       if (hasOpenEditingOverlay() || document.querySelector('.fz-slash')) {
