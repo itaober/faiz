@@ -47,6 +47,7 @@ import {
 import type { EditViewMode } from './action-bar';
 import { useSetMobileEditing } from './edit-session';
 import { MobileFormatToolbar, SelectionBubble, selectToolbarState } from './tiptap/editor-toolbar';
+import { EditorViewModeContext } from './tiptap/editor-view-mode';
 import {
   groupAdjacentImages,
   ImageGallery,
@@ -467,7 +468,8 @@ export default function TiptapEditor({
   // While the formatting pill is up on mobile, tell the dock to yield its slot so
   // the two pills cross-fade in place instead of overlapping. A selected card
   // keeps the pill up even without a caret, since its tools live there.
-  const showMobileToolbar = isMobile && mode === 'wysiwyg' && (isFocused || Boolean(toolbar?.card));
+  const showMobileToolbar =
+    isMobile && !readOnly && mode === 'wysiwyg' && (isFocused || Boolean(toolbar?.card));
   useEffect(() => {
     setMobileEditing(showMobileToolbar);
     return () => setMobileEditing(false);
@@ -505,7 +507,10 @@ export default function TiptapEditor({
     const previousMode = previousModeRef.current;
     previousModeRef.current = mode;
     if (previousMode !== mode) syncMarkdown(editor, previousMode);
-    if (mode === 'markdown') return;
+    if (mode === 'markdown') {
+      editor.setEditable(false, false);
+      return;
+    }
     editor.setEditable(mode === 'wysiwyg' && !readOnly);
     // Entering edit puts the caret in the doc so the user can type immediately.
     // Use 'end' only for fresh drafts (autoFocus); otherwise keep the position
@@ -520,7 +525,7 @@ export default function TiptapEditor({
   }
 
   return (
-    <div className={cn('relative', className)}>
+    <div className={cn('relative', className)} inert={mode === 'wysiwyg' && readOnly}>
       {mode === 'markdown' ? (
         <textarea
           ref={markdownRef}
@@ -554,9 +559,11 @@ export default function TiptapEditor({
               }
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorViewModeContext.Provider value={mode}>
+              <EditorContent editor={editor} />
+            </EditorViewModeContext.Provider>
           </div>
-          <SelectionBubble editor={editor} state={toolbar} enabled={!isMobile} />
+          {!readOnly && <SelectionBubble editor={editor} state={toolbar} enabled={!isMobile} />}
           <AnimatePresence>
             {showMobileToolbar ? (
               <MobileFormatToolbar

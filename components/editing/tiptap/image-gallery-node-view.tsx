@@ -3,19 +3,19 @@
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
 import { PlusIcon, XIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import ImageGallery from '@/components/image-gallery';
 import { cn } from '@/lib/utils';
 import { type MdxImageGalleryItem, photoKeys, photoLabels } from '@/lib/utils/editor-image';
 import { IMAGE_FILE_ACCEPT } from '@/lib/utils/image';
 
+import { EditorViewModeContext } from './editor-view-mode';
 import { galleryIndex, markGalleryChange } from './gallery-selection';
 import { getGalleryStaging } from './gallery-staging-store';
 import { parseGalleryImages } from './image-gallery-extension';
 import { resolveEditorImageSrc, resolveEditorThumbnailSrc } from './image-preview-store';
 import { PhotoCaptionInput } from './photo-caption-input';
-import { useEditorEditable } from './use-editor-editable';
 
 /**
  * Editor view for the `imageGallery` node — a "large image + filmstrip" layout
@@ -33,7 +33,7 @@ export function ImageGalleryNodeView({
   const images = parseGalleryImages(node.attrs.images);
   const count = images.length;
 
-  const editable = useEditorEditable(editor);
+  const mode = useContext(EditorViewModeContext);
   const [selection, setSelection] = useState(() => ({ node, index: galleryIndex(node) }));
   const fileInputId = useId();
   const dragIndexRef = useRef<number | null>(null);
@@ -55,7 +55,7 @@ export function ImageGalleryNodeView({
     return null;
   }
 
-  if (!editable) {
+  if (mode === 'preview') {
     return (
       <NodeViewWrapper className="my-4">
         <ImageGallery
