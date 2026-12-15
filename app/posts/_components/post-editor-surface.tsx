@@ -266,7 +266,7 @@ export default function PostEditorSurface({
       <span aria-hidden="true" className="hidden sm:inline">
         ·
       </span>
-      <label className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full sm:relative">
+      <label className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full max-sm:mt-1 sm:relative">
         <span className="hidden sm:inline">/posts/</span>
         <Link2Icon className="mr-1 size-3.5 shrink-0 sm:hidden" />
         <input
