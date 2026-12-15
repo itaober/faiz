@@ -538,10 +538,13 @@ export const readMdxBlock = (source: string): MdxBlock | null => {
 export const isReadableMdxBlock = (source: string) => {
   try {
     const { children } = parseMdx(source);
-    const [node] = children;
+    if (children.length !== 1) return false;
+    const [root] = children;
+    const node = root.type === 'paragraph' && root.children.length === 1 ? root.children[0] : root;
     return (
-      children.length === 1 &&
-      (node.type === 'mdxJsxFlowElement' || node.type === 'mdxFlowExpression') &&
+      (node.type === 'mdxJsxFlowElement' ||
+        node.type === 'mdxJsxTextElement' ||
+        node.type === 'mdxFlowExpression') &&
       node.position?.start.offset === 0 &&
       node.position.end.offset === source.length
     );

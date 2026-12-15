@@ -441,6 +441,23 @@ test('a todo label never holds an image: `!` before a link is text, `![a](b)` st
   }
 });
 
+test('a single component wrapping text accepts edits but cannot turn into a broken or mixed block', () => {
+  const single = '<Columns>Original</Columns>';
+  const multiline = '<Columns>\nUpdated\n</Columns>';
+  for (const original of [single, multiline]) {
+    assert.equal(readEditedBlock(single, original)?.source, single);
+    assert.equal(readEditedBlock(multiline, original)?.source, multiline);
+    for (const draft of [
+      '<Columns className={',
+      '<Columns value={1 +}>Broken</Columns>',
+      `${single}${single}`,
+      `${single} and more`,
+    ]) {
+      assert.equal(readEditedBlock(draft, original), null, draft);
+    }
+  }
+});
+
 test('preview and editing agree on quoted braces and reject invalid expressions', async () => {
   const original = '<Tweet id="1" />';
   const draft = '<Tweet id="1" caption={"a } b"} />';

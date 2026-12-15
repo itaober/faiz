@@ -8,6 +8,8 @@ import {
 } from '../lib/mdx-editing.ts';
 import { mdxImagesToMarkdown, preparePhotoMarkup, singlePhotoMarkup } from '../lib/post-images.ts';
 
+import { toSearchText } from '../lib/search/search-text.ts';
+
 const normalizeEditorImageMarkup = md => preparePhotoMarkup(md, 'preserve');
 const groupConsecutiveMdxImages = md => preparePhotoMarkup(md, 'legacy');
 
@@ -182,4 +184,24 @@ test('only photo-only paragraphs participate in a legacy photo run', () => {
   ]) {
     assert.equal(groupConsecutiveMdxImages(source), normalizeEditorImageMarkup(source));
   }
+});
+
+test('search preserves literal photo labels while stripping surrounding Markdown', () => {
+  const legacy = String.raw`<Image src="x" alt="detail" caption="old\_caption" />`;
+  const gallery = String.raw`<ImageGallery images={[{"src":"y","caption":"group\\_caption"}]} />`;
+  const typed = String.raw`a\_b C:\foo two\\slashes`;
+  const current = singlePhotoMarkup({ src: 'z', caption: typed });
+  const body = [
+    '**body** _emphasis_',
+    legacy,
+    gallery,
+    current,
+    '[![linked_text](x)](/destination)',
+    '`![sample](x)`',
+  ].join('\n\n');
+  assert.equal(toSearchText(body), `body emphasis old_caption group_caption ${typed} linked_text`);
+  assert.equal(
+    toSearchText('\uE0000\uE000 ![tag <literal> `code`](x)'),
+    '\uE0000\uE000 tag <literal> `code`',
+  );
 });
