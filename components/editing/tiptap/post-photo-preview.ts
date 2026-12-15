@@ -22,8 +22,10 @@ export function reorderOffsets(slots: Slot[], from: number, to: number, horizont
   const edge = step > 0 ? start : end;
   const span = source.rect[edge] - slots[from + step].rect[edge];
   const shift = horizontal ? (n: number) => `${n}px 0px` : (n: number) => `0px ${n}px`;
-  for (let index = from + step; index !== to + step; index += step) {
-    offsets.set(slots[index].element, shift(span));
+  const distance = Math.abs(to - from);
+  for (let offset = 1; offset <= distance; offset++) {
+    const neighbor = slots[from + offset * step];
+    offsets.set(neighbor.element, shift(span));
   }
   const align = step > 0 ? end : start;
   offsets.set(source.element, shift(slots[to].rect[align] - source.rect[align]));
@@ -191,30 +193,37 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
   const gapAt = (pos: number) => blocks.filter(item => item.pos < pos).length;
   const blockIndexAt = (pos: number) => gapAt(pos) - Number(pos > block.pos);
 
+  function offsetsFor(target: PhotoTarget | null) {
+    if (target?.kind === 'join' && target.index !== undefined && index !== undefined)
+      return reorderOffsets(thumbs, index, target.index, true);
+    const offsets = new Map<HTMLElement, string>();
+    if (target?.kind !== 'insert') return offsets;
+    if (!thumb) return reorderOffsets(blocks, from, blockIndexAt(target.pos), false);
+    // Extraction adds a new block while its source gallery keeps its place.
+    for (const item of blocks.slice(gapAt(target.pos))) offsets.set(item.element, '0px 14px');
+    return offsets;
+  }
+
   function paint(target: PhotoTarget | null) {
-    let offsets = new Map<HTMLElement, string>();
-    let nextHint: HTMLElement | undefined;
-    if (target?.kind === 'join') {
-      if (target.index !== undefined && index !== undefined) {
-        offsets = reorderOffsets(thumbs, index, target.index, true);
-      } else {
-        nextHint = blocks.find(item => item.pos === target.pos)?.frame?.element;
-      }
-    } else if (target?.kind === 'insert') {
-      if (thumb) {
-        // Extraction adds a new block while its source gallery keeps its place.
-        for (const item of blocks.slice(gapAt(target.pos))) offsets.set(item.element, '0px 14px');
-      } else {
-        offsets = reorderOffsets(blocks, from, blockIndexAt(target.pos), false);
-      }
-    }
+    const joining = target?.kind === 'join' && (target.index === undefined || index === undefined);
+    const nextHint = joining
+      ? blocks.find(item => item.pos === target.pos)?.frame?.element
+      : undefined;
     if (hint !== nextHint) {
       if (hint) delete hint.dataset.photoJoin;
       hint = nextHint;
       ghost.hidden = Boolean(hint);
       if (hint) hint.dataset.photoJoin = hint.closest('.node-imageGallery') ? 'append' : 'merge';
     }
-    motion.displace(offsets);
+    motion.displace(offsetsFor(target));
+  }
+
+  function reorderPlan(target: PhotoTarget | null) {
+    if (!thumb && target?.kind === 'insert')
+      return { rows: true, slots: blocks, start: from, end: blockIndexAt(target.pos) };
+    if (target?.kind === 'join' && target.index !== undefined)
+      return { rows: false, slots: thumbs, start: index ?? 0, end: target.index };
+    return null;
   }
 
   let lastTarget: PhotoTarget | null = null;
@@ -238,27 +247,23 @@ export function photoPreview(view: EditorView, handle: HTMLElement, motion: Phot
       }
     },
     finish(target: PhotoTarget | null, commit?: () => void) {
-      const rows = !thumb && target?.kind === 'insert';
-      const order = rows
-        ? blocks.map(item => item.element)
-        : target?.kind === 'join' && target.index !== undefined
-          ? thumbs.map(item => item.element)
-          : [];
-      const start = rows ? from : (index ?? 0);
-      const end = target?.kind === 'insert' ? blockIndexAt(target.pos) : (target?.index ?? start);
-      const positions = motion.capture(order.slice(Math.min(start, end), Math.max(start, end) + 1));
+      const plan = reorderPlan(target);
+      const order = plan?.slots.map(item => item.element) ?? [];
+      const affected =
+        plan && order.slice(Math.min(plan.start, plan.end), Math.max(plan.start, plan.end) + 1);
+      const positions = motion.capture(affected ?? []);
       if (hint) delete hint.dataset.photoJoin;
       delete dragged.dataset.photoLifted;
       ghost.remove();
       if (commit) flushSync(commit);
-      if (!order.length) {
+      if (!plan || !order.length) {
         if (!commit && doc === view.state.doc) motion.restore(positions);
         return;
       }
 
-      order.splice(end, 0, ...order.splice(start, 1));
+      order.splice(plan.end, 0, ...order.splice(plan.start, 1));
       const next: HTMLElement[] = [];
-      if (rows) {
+      if (plan.rows) {
         view.state.doc.forEach((_, pos) => {
           const el = view.nodeDOM(pos);
           if (el instanceof HTMLElement) next.push(el);

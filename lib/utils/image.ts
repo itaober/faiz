@@ -110,23 +110,22 @@ async function encodePixels(pixels: ImageData, quality = 75) {
 
 async function encodeWithinLimit(context: CanvasRenderingContext2D, initialQuality: number) {
   const { canvas } = context;
-  let pixels: ImageData | undefined;
   for (let quality = initialQuality; quality >= 30; quality -= 15) {
-    if (!pixels) {
-      const blob = await new Promise<Blob | null>(resolve =>
-        canvas.toBlob(resolve, 'image/webp', quality / 100),
-      ).catch(() => null);
-      if (blob?.type === 'image/webp' && blob.size > 0) {
-        if (blob.size <= MAX_IMAGE_SIZE) {
-          return blob;
-        }
-        if (Math.max(canvas.width, canvas.height) > MIN_DIMENSION) {
-          continue;
-        }
-      }
-      // Browsers without a WebP encoder may silently return PNG.
-      pixels = readPixels(context);
-    }
+    const blob = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(resolve, 'image/webp', quality / 100),
+    ).catch(() => null);
+    // Browsers without a WebP encoder may silently return PNG.
+    if (blob?.type !== 'image/webp' || blob.size === 0)
+      return encodePixelsWithinLimit(readPixels(context), quality);
+    if (blob.size <= MAX_IMAGE_SIZE) return blob;
+    if (Math.max(canvas.width, canvas.height) <= MIN_DIMENSION)
+      return encodePixelsWithinLimit(readPixels(context), quality);
+  }
+  return null;
+}
+
+async function encodePixelsWithinLimit(pixels: ImageData, initialQuality: number) {
+  for (let quality = initialQuality; quality >= 30; quality -= 15) {
     const buffer = await encodePixels(pixels, quality);
     if (buffer.byteLength <= MAX_IMAGE_SIZE) {
       return new Blob([buffer], { type: 'image/webp' });

@@ -40,8 +40,10 @@ const attr = (s: string) =>
     .replace(/\n/g, '&#10;')
     .replace(/\r/g, '&#13;');
 
-export const singlePhotoMarkup = ({ src, alt, caption }: Photo, standalone = true) =>
-  `<Image src="${attr(src)}" alt="${attr(alt ?? '')}"${caption !== undefined ? ` caption="${attr(caption)}"` : ''}${standalone ? ' standalone' : ''} />`;
+export const singlePhotoMarkup = ({ src, alt, caption }: Photo, standalone = true) => {
+  const captionAttr = caption === undefined ? '' : ` caption="${attr(caption)}"`;
+  return `<Image src="${attr(src)}" alt="${attr(alt ?? '')}"${captionAttr}${standalone ? ' standalone' : ''} />`;
+};
 
 export const galleryMarkup = (images: Photo[]) => {
   // The MDX brace scanner also counts braces inside strings.
@@ -59,8 +61,14 @@ function singlePhoto(node: Nodes): Photo | null {
     node.children.length
   )
     return null;
+  return photoFromAttributes(node.attributes);
+}
+
+function photoFromAttributes(
+  attributes: Extract<Nodes, { type: 'mdxJsxFlowElement' }>['attributes'],
+) {
   const photo: Photo = { src: '' };
-  for (const attribute of node.attributes) {
+  for (const attribute of attributes) {
     if (attribute.type !== 'mdxJsxAttribute') return null;
     const { name, value } = attribute;
     if (name === 'standalone' && value == null) continue;
@@ -107,6 +115,16 @@ function singlePhotoBlock(source: string) {
   }
 }
 
+function originalPhoto(node: Nodes, source: string, from: number, to: number, masked: boolean) {
+  const photo = singlePhoto(node);
+  if (!masked || !photo) return photo;
+  const original = source.slice(from, to);
+  if (node.type !== 'image') return singlePhotoBlock(original);
+  const paragraph = fromMarkdown(original).children[0];
+  if (paragraph?.type !== 'paragraph' || paragraph.children.length !== 1) return null;
+  return singlePhoto(paragraph.children[0]);
+}
+
 // Only adjacent photo ranges separated by whitespace belong to a legacy run.
 // JSX, expressions and code are opaque. A new standalone image ends any old run.
 export function preparePhotoMarkup(
@@ -142,65 +160,58 @@ export function preparePhotoMarkup(
     text: string;
     container: Nodes | typeof tree;
   }[] = [];
+  function recordPhoto(
+    photo: Photo,
+    node: Nodes,
+    container: Nodes | typeof tree,
+    from: number,
+    to: number,
+  ) {
+    if (
+      'attributes' in node &&
+      node.attributes.some(a => a.type === 'mdxJsxAttribute' && a.name === 'standalone')
+    )
+      return;
+    const prev = edits.at(-1);
+    if (mode === 'legacy' && prev?.container === container && !source.slice(prev.to, from).trim()) {
+      prev.to = to;
+      prev.photos.push(photo);
+      return;
+    }
+    const text =
+      node.type === 'image' || mode === 'edit'
+        ? singlePhotoMarkup(photo, mode === 'edit')
+        : source.slice(from, to);
+    edits.push({ from, to, photos: [photo], container, text });
+  }
+
+  function markdownPhotos(node: Nodes, from: number, to: number) {
+    if (node.type === 'image') return null;
+    if (node.type === 'mdxJsxFlowElement' && node.name === 'ImageGallery')
+      return literalGallery(source.slice(from, to));
+    const photo = originalPhoto(node, source, from, to, masked);
+    return photo ? [photo] : null;
+  }
+
   function visit(node: Nodes, container: Nodes | typeof tree) {
     const from = node.position?.start.offset;
     const to = node.position?.end.offset;
     if (from === undefined || to === undefined) return;
-    let photo = singlePhoto(node);
-    if (masked && photo && node.type !== 'image') {
-      photo = singlePhotoBlock(source.slice(from, to));
-    }
-    if (masked && node.type === 'image') {
-      const paragraph = fromMarkdown(source.slice(from, to)).children[0];
-      photo =
-        paragraph?.type === 'paragraph' && paragraph.children.length === 1
-          ? singlePhoto(paragraph.children[0])
-          : null;
-    }
     if (mode === 'markdown') {
-      const photos =
-        photo && node.type !== 'image'
-          ? [photo]
-          : node.type === 'mdxJsxFlowElement' && node.name === 'ImageGallery'
-            ? literalGallery(source.slice(from, to))
-            : null;
+      const photos = markdownPhotos(node, from, to);
       if (photos) {
-        edits.push({
-          from,
-          to,
-          photos: [],
-          container,
-          text: photos.map(p => formatMarkdownImage(p.src, p.caption ?? p.alt ?? '')).join('\n\n'),
-        });
+        const text = photos
+          .map(p => formatMarkdownImage(p.src, p.caption ?? p.alt ?? ''))
+          .join('\n\n');
+        edits.push({ from, to, photos: [], container, text });
         return;
       }
-    } else if (photo) {
-      if (
-        'attributes' in node &&
-        node.attributes.some(a => a.type === 'mdxJsxAttribute' && a.name === 'standalone')
-      )
+    } else {
+      const photo = originalPhoto(node, source, from, to, masked);
+      if (photo) {
+        recordPhoto(photo, node, container, from, to);
         return;
-      const prev = edits.at(-1);
-      if (
-        mode === 'legacy' &&
-        prev?.container === container &&
-        !source.slice(prev.to, from).trim()
-      ) {
-        prev.to = to;
-        prev.photos.push(photo);
-      } else {
-        edits.push({
-          from,
-          to,
-          photos: [photo],
-          container,
-          text:
-            node.type === 'image' || mode === 'edit'
-              ? singlePhotoMarkup(photo, mode === 'edit')
-              : source.slice(from, to),
-        });
       }
-      return;
     }
     if ('children' in node && !node.type.startsWith('mdx')) {
       const parent = node.type === 'paragraph' ? container : node;

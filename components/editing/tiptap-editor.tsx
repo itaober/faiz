@@ -53,6 +53,30 @@ import { bindPostPhotoDrag } from './tiptap/post-photo-drag';
 const PostMdxBlock = MdxBlock.extend({ parseMarkdown: parsePostBlock });
 const MAX_IMAGES_PER_BATCH = 20;
 
+function selectImageBatch(files: File[], isPost: boolean) {
+  const valid = files.filter(file => {
+    if (!isSupportedImageFile(file)) {
+      toast.error(`Unsupported format: ${file.name}`);
+      return false;
+    }
+    if (file.size > MAX_SOURCE_IMAGE_SIZE) {
+      toast.error(`File too large (max ${MAX_SOURCE_IMAGE_SIZE / 1024 / 1024}MB): ${file.name}`);
+      return false;
+    }
+    return true;
+  });
+  if (!isPost && valid.length > MAX_IMAGES_PER_BATCH) {
+    toast.error(`Up to ${MAX_IMAGES_PER_BATCH} images at a time; the rest were skipped`);
+  }
+  return isPost ? valid : valid.slice(0, MAX_IMAGES_PER_BATCH);
+}
+
+function imageStagingMessage(skipped: number) {
+  if (!skipped) return 'Image ready · uploads on save';
+  const noun = skipped === 1 ? 'image' : 'images';
+  return `Skipped ${skipped} unreadable ${noun} · the others upload on save`;
+}
+
 interface ITiptapEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -136,26 +160,8 @@ export default function TiptapEditor({
   // to place the result (single image, new gallery, or append to one).
   const processFiles = useCallback(
     async (files: File[]): Promise<StagedEditorImage[]> => {
-      const valid = files.filter(file => {
-        if (!isSupportedImageFile(file)) {
-          toast.error(`Unsupported format: ${file.name}`);
-          return false;
-        }
-        if (file.size > MAX_SOURCE_IMAGE_SIZE) {
-          toast.error(
-            `File too large (max ${MAX_SOURCE_IMAGE_SIZE / 1024 / 1024}MB): ${file.name}`,
-          );
-          return false;
-        }
-        return true;
-      });
-      if (!valid.length) {
-        return [];
-      }
-      if (!isPost && valid.length > MAX_IMAGES_PER_BATCH) {
-        toast.error(`Up to ${MAX_IMAGES_PER_BATCH} images at a time; the rest were skipped`);
-      }
-      const batch = isPost ? valid : valid.slice(0, MAX_IMAGES_PER_BATCH);
+      const batch = selectImageBatch(files, isPost);
+      if (!batch.length) return [];
       const notification = toast.loading('Processing image…');
 
       const owner = editorRef.current;
@@ -196,12 +202,7 @@ export default function TiptapEditor({
       }
       onImagesStagedRef.current?.(staged);
       const skipped = batch.length - staged.length;
-      toast.success(
-        skipped
-          ? `Skipped ${skipped} unreadable image${skipped > 1 ? 's' : ''} · the others upload on save`
-          : 'Image ready · uploads on save',
-        { id: notification },
-      );
+      toast.success(imageStagingMessage(skipped), { id: notification });
       return staged;
     },
     [isPost, uploadEntityId, uploadScope],
@@ -440,30 +441,27 @@ export default function TiptapEditor({
     if (!editor) {
       return;
     }
-    if (mode !== 'markdown') {
-      if (
-        previousModeRef.current === 'markdown' &&
-        (!isPost || valueRef.current !== editor.getMarkdown())
-      ) {
-        editor.commands.setContent(
-          isPost ? valueRef.current : mdxImagesToMarkdown(valueRef.current),
-          {
-            contentType: 'markdown',
-          },
-        );
-        if (insertUploadedImages && !isPost) {
-          groupAdjacentImages(editor);
-        }
-      }
-      editor.setEditable(mode === 'wysiwyg' && !readOnly);
-      // Entering edit puts the caret in the doc so the user can type immediately.
-      // Use 'end' only for fresh drafts (autoFocus); otherwise keep the position
-      // (no scroll jump on long documents).
-      if (mode === 'wysiwyg' && previousModeRef.current !== 'wysiwyg') {
-        editor.commands.focus(autoFocus ? 'end' : undefined);
+    const previousMode = previousModeRef.current;
+    previousModeRef.current = mode;
+    if (mode === 'markdown') return;
+    if (previousMode === 'markdown' && (!isPost || valueRef.current !== editor.getMarkdown())) {
+      editor.commands.setContent(
+        isPost ? valueRef.current : mdxImagesToMarkdown(valueRef.current),
+        {
+          contentType: 'markdown',
+        },
+      );
+      if (insertUploadedImages && !isPost) {
+        groupAdjacentImages(editor);
       }
     }
-    previousModeRef.current = mode;
+    editor.setEditable(mode === 'wysiwyg' && !readOnly);
+    // Entering edit puts the caret in the doc so the user can type immediately.
+    // Use 'end' only for fresh drafts (autoFocus); otherwise keep the position
+    // (no scroll jump on long documents).
+    if (mode === 'wysiwyg' && previousMode !== 'wysiwyg') {
+      editor.commands.focus(autoFocus ? 'end' : undefined);
+    }
   }, [editor, mode, autoFocus, insertUploadedImages, isPost, readOnly]);
 
   if (!editor || !toolbar) {
