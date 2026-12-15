@@ -99,7 +99,12 @@ const PostTitle = ({
           {metaNode}
         </div>
       ) : metaList.length > 0 ? (
-        <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2">
+        <div
+          className={cn(
+            'text-muted-foreground mt-2 flex items-center gap-2',
+            titleNode ? 'overflow-x-auto whitespace-nowrap [scrollbar-width:none]' : 'flex-wrap',
+          )}
+        >
           {metaList.map((item, index, array) => (
             <Fragment key={item.id}>
               <div className="flex items-center gap-1">
