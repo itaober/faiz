@@ -21,8 +21,18 @@ export function useCoverImage(initialCoverUrl: string) {
   const coverPreviewSrc = previewUrl || (initialCoverUrl && resolveAssetSrc(initialCoverUrl));
   const hasCover = !!(coverPreviewSrc.trim() || pending);
 
+  const isProcessingCover = !!pending && isHeifImage(pending.file) && !previewUrl;
+
   useEffect(() => {
-    setPreviewUrl('');
+    if (isProcessingCover) {
+      const id = toast.loading('Processing image…');
+      return () => {
+        toast.dismiss(id);
+      };
+    }
+  }, [isProcessingCover]);
+
+  useEffect(() => {
     if (!pending) {
       return;
     }
@@ -49,7 +59,10 @@ export function useCoverImage(initialCoverUrl: string) {
     };
   }, [pending]);
 
-  const clearPendingCover = useCallback(() => setPending(null), []);
+  const clearPendingCover = useCallback(() => {
+    setPreviewUrl('');
+    setPending(null);
+  }, []);
 
   const stageCoverFile = useCallback((file: File) => {
     if (!isSupportedImageFile(file)) {
@@ -60,7 +73,7 @@ export function useCoverImage(initialCoverUrl: string) {
       toast.error(`File too large (max ${MAX_SOURCE_IMAGE_SIZE / 1024 / 1024}MB): ${file.name}`);
       return;
     }
-    // Saving may start while the HEIF preview is still decoding.
+    setPreviewUrl('');
     let image: Promise<CompressedImage> | undefined;
     setPending({
       file,
@@ -114,6 +127,7 @@ export function useCoverImage(initialCoverUrl: string) {
   return {
     coverPreviewSrc,
     hasCover,
+    isProcessingCover,
     pendingFile: pending?.file,
     stageCoverFile,
     clearPendingCover,

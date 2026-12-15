@@ -71,6 +71,7 @@ export default function RecordsSidePanel({
   const {
     coverPreviewSrc,
     hasCover,
+    isProcessingCover,
     pendingFile,
     stageCoverFile,
     clearPendingCover,
@@ -91,7 +92,8 @@ export default function RecordsSidePanel({
   // is editable (the Image name field) for awkward titles. Sanitised here, so a name
   // with no usable characters still maps to the same key on the client and server.
   const coverImageName = sanitizeImageSegment(coverName ?? title) || 'cover';
-  const isSaveDisabled = isSubmitting || !title.trim() || !link.trim() || !hasCover;
+  const isSaveDisabled =
+    isSubmitting || isProcessingCover || !title.trim() || !link.trim() || !hasCover;
   const ratingStars = Math.round((Number(rating) || 0) / 2);
 
   const openDatePicker = () => {

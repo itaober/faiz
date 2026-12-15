@@ -1,4 +1,4 @@
-import { isHeifImage, MAX_IMAGE_SIZE } from '@/lib/constants/image';
+import { isHeifImage, MAX_BLUR_LENGTH, MAX_IMAGE_SIZE } from '@/lib/constants/image';
 
 export {
   IMAGE_FILE_ACCEPT,
@@ -41,13 +41,7 @@ export const compressImage = async (file: File): Promise<CompressedImage> => {
       const blob = await encodeWithinLimit(context, quality);
       if (blob) {
         const tiny = drawScaled(context.canvas, BLUR_DIMENSION);
-        const bytes = new Uint8Array(await encodePixels(readPixels(tiny)));
-        return {
-          blob,
-          width,
-          height,
-          blur: `data:image/webp;base64,${btoa(String.fromCharCode(...bytes))}`,
-        };
+        return { blob, width, height, blur: await encodeBlur(tiny) };
       }
       const longSide = Math.max(width, height);
       if (longSide <= MIN_DIMENSION) {
@@ -106,6 +100,20 @@ function readPixels(context: CanvasRenderingContext2D) {
 async function encodePixels(pixels: ImageData, quality = 75) {
   const { encode } = await import('@jsquash/webp');
   return encode(pixels, { quality });
+}
+
+async function encodeBlur(context: CanvasRenderingContext2D) {
+  const prefix = 'data:image/webp;base64,';
+  try {
+    const url = context.canvas.toDataURL('image/webp', 0.75);
+    if (url.startsWith(prefix) && url.length > prefix.length && url.length <= MAX_BLUR_LENGTH) {
+      return url;
+    }
+  } catch {
+    // Some browsers cannot encode WebP natively.
+  }
+  const bytes = new Uint8Array(await encodePixels(readPixels(context)));
+  return prefix + btoa(String.fromCharCode(...bytes));
 }
 
 async function encodeWithinLimit(context: CanvasRenderingContext2D, initialQuality: number) {

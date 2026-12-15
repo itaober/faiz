@@ -8,6 +8,8 @@ export const IMAGE_FILE_ACCEPT = [...SUPPORTED_IMAGE_TYPES, ...HEIF_EXTENSIONS].
 
 // Stored (already-compressed WebP) size, checked on the server.
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+// The blur data URL shares R2's 2KB custom metadata budget with the image dimensions.
+export const MAX_BLUR_LENGTH = 1024;
 
 // Picked file before compression. Phone photos and screenshots can exceed the stored
 // limit but re-encode well under it, so this only guards browser decode memory.

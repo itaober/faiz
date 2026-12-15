@@ -1,6 +1,6 @@
 'use server';
 
-import { MAX_IMAGE_SIZE } from '@/lib/constants/image';
+import { MAX_BLUR_LENGTH, MAX_IMAGE_SIZE } from '@/lib/constants/image';
 import { isContentImageScope } from '@/lib/content-editing-validation';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { createAssetUploadUrl } from '@/lib/storage/r2';
@@ -13,8 +13,6 @@ import {
 
 // Masters are capped at 4096px on the client; leave headroom without accepting absurd values.
 const MAX_IMAGE_DIMENSION = 8192;
-// An 8px WebP preview is ~100–300 bytes; R2 caps all custom metadata at 2KB.
-const MAX_BLUR_LENGTH = 1024;
 const BLUR_PREFIX = 'data:image/webp;base64,';
 
 interface ICreateAssetUploadInput {
