@@ -29,21 +29,15 @@ const stripUndefinedValues = (value: unknown): unknown => {
   return value;
 };
 
-/**
- * Write a frontmatter+content MDX file to the content bucket, refusing content the site's MDX
- * compiler can't compile (InvalidMdxError) before anything is written.
- *
- * @param revision - Revision the editor loaded; null when creating a new file.
- * @returns The new revision.
- */
+export const serializeMdx = async (data: Record<string, unknown>, content: string) => {
+  const body = `${preparePhotoMarkup(content, 'preserve').trimEnd()}\n`;
+  await assertCompilableMdx(body);
+  return matter.stringify(body, stripUndefinedValues(data) as Record<string, unknown>);
+};
+
 export const writeMdx = async (
   key: string,
   data: Record<string, unknown>,
   content: string,
   revision: string | null,
-) => {
-  const body = `${preparePhotoMarkup(content, 'preserve').trimEnd()}\n`;
-  await assertCompilableMdx(body);
-  const file = matter.stringify(body, stripUndefinedValues(data) as Record<string, unknown>);
-  return writeContent(key, file, revision, 'text/markdown; charset=utf-8');
-};
+) => writeContent(key, await serializeMdx(data, content), revision, 'text/markdown; charset=utf-8');

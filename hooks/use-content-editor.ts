@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useEditMode } from '@/components/edit-mode-context';
@@ -8,7 +8,7 @@ import { isAuthError } from '@/lib/types/action-result';
 
 export interface EditorTask<T> {
   /** The async work to run; only called once signed in. */
-  run: () => Promise<T>;
+  run: (report: (message: string) => void) => Promise<T>;
   /** Toast text while the task runs. */
   loading: string;
   /** Toast text on success — static, or derived from the resolved value. */
@@ -39,6 +39,7 @@ function useBusyFlag() {
  */
 export function useContentEditor() {
   const { isSignedIn, markSignedOut } = useEditMode();
+  const notificationId = useId();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isSubmitting, submittingRef, setIsSubmitting] = useBusyFlag();
@@ -53,7 +54,9 @@ export function useContentEditor() {
       return;
     }
     setBusy(true);
-    toast.promise(task.run(), {
+    const report = (message: string) => toast.loading(message, { id: notificationId });
+    toast.promise(() => task.run(report), {
+      id: notificationId,
       loading: task.loading,
       success: (result: T) => {
         task.onSuccess?.(result);

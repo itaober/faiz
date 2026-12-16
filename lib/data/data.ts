@@ -63,6 +63,16 @@ export const PostListSchema = z.array(PostMetaSchema);
 export type PostMeta = z.infer<typeof PostMetaSchema>;
 export type PostList = z.infer<typeof PostListSchema>;
 
+export const PostIndexSchema = z.array(
+  PostMetaSchema.extend({
+    aliases: z.array(z.object({ slug: z.string(), revision: z.string() })).optional(),
+  }),
+);
+export type PostIndex = z.infer<typeof PostIndexSchema>;
+
+export const getPostIndexInfo = cachedResource('post index', () =>
+  readJson(CONTENT_KEYS.postsIndex, PostIndexSchema),
+);
 export const getPostListInfo = cachedResource('post list', () =>
   readJson(CONTENT_KEYS.postsIndex, PostListSchema),
 );

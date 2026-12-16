@@ -2,24 +2,18 @@
 
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
-import { useEffect, useState } from 'react';
+import { useContext } from 'react';
 import { photoLabels } from '@/lib/utils/editor-image';
+import { EditorViewModeContext } from './editor-view-mode';
 import { resolveEditorImageSrc } from './image-preview-store';
-import { useEditorEditable } from './use-editor-editable';
+import { PhotoCaptionInput } from './photo-caption-input';
 
-export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps) {
+export function ImageNodeView({ node, updateAttributes }: NodeViewProps) {
   const src = typeof node.attrs.src === 'string' ? node.attrs.src : '';
   const alt = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
   const label = node.attrs.caption ?? alt;
   const displayed = photoLabels(alt, node.attrs.caption);
-  const editable = useEditorEditable(editor);
-
-  // Decouple the input from the node attr so per-keystroke updates don't reset
-  // the caret; resync when the attr changes externally (undo, mode switch).
-  const [caption, setCaption] = useState(label);
-  useEffect(() => {
-    setCaption(label);
-  }, [label]);
+  const mode = useContext(EditorViewModeContext);
 
   return (
     <NodeViewWrapper as="figure" className="fz-editor-figure">
@@ -27,22 +21,17 @@ export function ImageNodeView({ node, updateAttributes, editor }: NodeViewProps)
         {/* biome-ignore lint/performance/noImgElement: editor node view; src may be a local blob: URL */}
         <img src={resolveEditorImageSrc(src)} alt={displayed.alt} draggable={false} />
       </span>
-      {editable && (
-        <input
+      {mode === 'wysiwyg' && (
+        <PhotoCaptionInput
+          key={src}
           className="fz-editor-figcaption"
-          value={caption}
-          placeholder="Add a caption…"
-          aria-label="Image caption"
-          onMouseDown={event => event.stopPropagation()}
-          onChange={event => {
-            setCaption(event.target.value);
-            updateAttributes({
-              ['caption' in node.attrs ? 'caption' : 'alt']: event.target.value,
-            });
-          }}
+          value={label}
+          onCommit={value =>
+            updateAttributes({ ['caption' in node.attrs ? 'caption' : 'alt']: value })
+          }
         />
       )}
-      {!editable && displayed.caption && (
+      {mode === 'preview' && displayed.caption && (
         <figcaption className="fz-editor-figcaption">{displayed.caption}</figcaption>
       )}
     </NodeViewWrapper>

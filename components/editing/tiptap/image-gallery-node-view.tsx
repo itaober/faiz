@@ -3,18 +3,19 @@
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper } from '@tiptap/react';
 import { PlusIcon, XIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import ImageGallery from '@/components/image-gallery';
 import { cn } from '@/lib/utils';
 import { type MdxImageGalleryItem, photoKeys, photoLabels } from '@/lib/utils/editor-image';
 import { IMAGE_FILE_ACCEPT } from '@/lib/utils/image';
 
+import { EditorViewModeContext } from './editor-view-mode';
 import { galleryIndex, markGalleryChange } from './gallery-selection';
 import { getGalleryStaging } from './gallery-staging-store';
 import { parseGalleryImages } from './image-gallery-extension';
-import { resolveEditorImageSrc } from './image-preview-store';
-import { useEditorEditable } from './use-editor-editable';
+import { resolveEditorImageSrc, resolveEditorThumbnailSrc } from './image-preview-store';
+import { PhotoCaptionInput } from './photo-caption-input';
 
 /**
  * Editor view for the `imageGallery` node — a "large image + filmstrip" layout
@@ -32,7 +33,7 @@ export function ImageGalleryNodeView({
   const images = parseGalleryImages(node.attrs.images);
   const count = images.length;
 
-  const editable = useEditorEditable(editor);
+  const mode = useContext(EditorViewModeContext);
   const [selection, setSelection] = useState(() => ({ node, index: galleryIndex(node) }));
   const fileInputId = useId();
   const dragIndexRef = useRef<number | null>(null);
@@ -54,7 +55,7 @@ export function ImageGalleryNodeView({
     return null;
   }
 
-  if (!editable) {
+  if (mode === 'preview') {
     return (
       <NodeViewWrapper className="my-4">
         <ImageGallery
@@ -150,14 +151,11 @@ export function ImageGalleryNodeView({
       </div>
 
       <div className="relative mt-2 min-h-5 w-full max-w-xl">
-        <input
-          data-gallery-interactive
+        <PhotoCaptionInput
+          key={keys[safeIndex]}
           className="text-muted-foreground focus:text-foreground placeholder:text-muted-foreground/55 w-full truncate border-none bg-transparent px-10 text-center text-sm outline-none"
           value={caption}
-          placeholder="Add a caption…"
-          aria-label="Image caption"
-          onMouseDown={event => event.stopPropagation()}
-          onChange={event => updateCaption(event.target.value)}
+          onCommit={updateCaption}
         />
         <span className="text-muted-foreground/70 pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 font-mono text-xs">
           {safeIndex + 1}/{count}
@@ -208,9 +206,11 @@ export function ImageGalleryNodeView({
             >
               {/* biome-ignore lint/performance/noImgElement: editor thumbnail; src may be a local blob: URL */}
               <img
-                src={resolveEditorImageSrc(image.src)}
+                src={resolveEditorThumbnailSrc(image.src)}
                 alt=""
                 draggable={false}
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-contain"
               />
             </button>

@@ -1,8 +1,8 @@
 import { newestFirst } from '../created-time.ts';
-import type { PostList, PostMeta } from './data.ts';
+import type { PostIndex } from './data.ts';
 
 /** Pinned first, then newest by created time. */
-export const sortPosts = (posts: PostList): PostList => {
+export const sortPosts = (posts: PostIndex): PostIndex => {
   const byTime = newestFirst(posts);
   return [...posts].sort((a, b) => {
     if (a.pinned && !b.pinned) {
@@ -29,16 +29,20 @@ export const withCreatedDate = (createdTime: string, date?: string) =>
  * can never duplicate or resurrect an entry.
  */
 
-export const upsertPost = (posts: PostList, post: PostMeta): PostList => [
+export const upsertPost = (posts: PostIndex, post: PostIndex[number]): PostIndex => [
   post,
   ...posts.filter(item => item.slug !== post.slug),
 ];
 
 /** Replaces the entry at `originalSlug`, falling back to an upsert if a replay already moved it. */
-export const replacePost = (posts: PostList, originalSlug: string, post: PostMeta): PostList =>
+export const replacePost = (
+  posts: PostIndex,
+  originalSlug: string,
+  post: PostIndex[number],
+): PostIndex =>
   posts.some(item => item.slug === originalSlug)
     ? posts.map(item => (item.slug === originalSlug ? post : item))
     : upsertPost(posts, post);
 
-export const removePost = (posts: PostList, slug: string): PostList =>
+export const removePost = (posts: PostIndex, slug: string): PostIndex =>
   posts.filter(post => post.slug !== slug);

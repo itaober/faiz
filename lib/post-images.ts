@@ -153,7 +153,11 @@ export function preparePhotoMarkup(
   source: string,
   mode: 'legacy' | 'edit' | 'preserve' | 'markdown',
 ) {
-  if (!/<Image(?:Gallery)?\b|!\[/.test(source)) return source;
+  if (mode === 'markdown') {
+    if (!source.includes('<Image')) return source;
+  } else if (!source.includes('![') && (mode === 'preserve' || !/<Image\b/.test(source))) {
+    return source;
+  }
   let tree: PhotoDocument;
   let masked = false;
   try {

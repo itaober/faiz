@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import { resolveAssetSrc } from '@/lib/assets';
 import { RSS_FEED_PATH } from '@/lib/constants/seo';
 import { newestFirst } from '@/lib/created-time';
-import { getMetaInfo, getPostListInfo, type PostList } from '@/lib/data/data';
+import { getMetaInfo, getPostIndexInfo, type PostIndex } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
 import { getMemos, type MemoList } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown } from '@/lib/mdx-editing';
@@ -39,19 +39,20 @@ const toFeedHtml = (content: string) =>
   marked(resolveMarkdownImages(mdxImagesToMarkdown(mdxTodoListsToMarkdown(content))));
 
 const createPostFeedItems = async (
-  postList: PostList,
+  postList: PostIndex,
   feedDomain: string,
 ): Promise<IFeedItem[]> => {
   // The index lists pinned posts first, so order by date before cutting.
   const latestPosts = [...postList].sort(newestFirst(postList)).slice(0, FEED_POST_LIMIT);
 
   const items = await Promise.all(
-    latestPosts.map(async ({ slug, title, createdTime, tags }): Promise<IFeedItem | null> => {
-      const mdx = await getPostMDX(slug);
+    latestPosts.map(async (post): Promise<IFeedItem | null> => {
+      const mdx = await getPostMDX(post);
       if (!mdx) {
         return null;
       }
 
+      const { slug, title, createdTime, tags } = post;
       return {
         title,
         id: `${feedDomain}/posts/${slug}`,
@@ -125,7 +126,7 @@ const createMemoFeedItems = async (
 export async function GET() {
   const [metaInfo, postList, memoList] = await Promise.all([
     getMetaInfo(),
-    getPostListInfo(),
+    getPostIndexInfo(),
     getMemos(),
   ]);
 

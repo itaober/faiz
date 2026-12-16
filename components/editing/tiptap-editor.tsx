@@ -1,12 +1,13 @@
 'use client';
 
-import type { EditorEvents } from '@tiptap/core';
+import { type Editor, type EditorEvents, isNodeEmpty } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
 import { closeHistory } from '@tiptap/pm/history';
 import { Selection } from '@tiptap/pm/state';
+import type { EditorProps } from '@tiptap/pm/view';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { AnimatePresence } from 'motion/react';
@@ -16,6 +17,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,6 +47,7 @@ import {
 import type { EditViewMode } from './action-bar';
 import { useSetMobileEditing } from './edit-session';
 import { MobileFormatToolbar, SelectionBubble, selectToolbarState } from './tiptap/editor-toolbar';
+import { EditorViewModeContext } from './tiptap/editor-view-mode';
 import {
   groupAdjacentImages,
   ImageGallery,
@@ -91,6 +94,8 @@ function imageStagingMessage(skipped: number) {
 interface ITiptapEditorProps {
   value: string;
   onChange: (value: string) => void;
+  /** Rich-text changes can be read on demand; the textarea still emits raw Markdown via onChange. */
+  onDocumentChange?: (readMarkdown: () => string, hasContent: boolean) => void;
   placeholder?: string;
   uploadScope: EditorImageScope;
   uploadEntityId: string;
@@ -114,6 +119,7 @@ interface ITiptapEditorProps {
 export default function TiptapEditor({
   value,
   onChange,
+  onDocumentChange,
   placeholder = 'Write something…',
   uploadScope,
   uploadEntityId,
@@ -141,18 +147,17 @@ export default function TiptapEditor({
   const galleryInputId = useId();
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const markdownRef = useRef<HTMLTextAreaElement>(null);
+  const markdownAtEntry = useRef(value);
   const previousModeRef = useRef<EditViewMode>(mode);
   // Latest props read inside the editor's stable callbacks (onUpdate, paste…).
   // Kept as raw refs (not a useLatest hook) so the React Compiler still
   // recognises them as stable and can optimise the callbacks below.
-  const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const insertRef = useRef(insertUploadedImages);
   const onImagesStagedRef = useRef(onImagesStaged);
   const previewKeysRef = useRef<string[]>([]);
 
   useEffect(() => {
-    valueRef.current = value;
     onChangeRef.current = onChange;
     insertRef.current = insertUploadedImages;
     onImagesStagedRef.current = onImagesStaged;
@@ -319,13 +324,13 @@ export default function TiptapEditor({
   // cost a full MDX parse per keystroke.
   const [initialContent] = useState(() => (isPost ? value : mdxImagesToMarkdown(value)));
 
-  const editor = useEditor({
-    extensions,
-    content: initialContent,
-    contentType: 'markdown',
-    editable: mode === 'wysiwyg' && !readOnly,
-    immediatelyRender: false,
-    editorProps: {
+  const insertFilesRef = useRef(insertFiles);
+  useLayoutEffect(() => {
+    insertFilesRef.current = insertFiles;
+  }, [insertFiles]);
+
+  const editorProps = useMemo<EditorProps>(
+    () => ({
       attributes: { class: 'tiptap focus:outline-none' },
       handleKeyDown: (_view, event) => isSaveShortcut(event),
       handlePaste: (_view, event) => {
@@ -333,7 +338,7 @@ export default function TiptapEditor({
         const files = isPost ? pasted : pasted.filter(isSupportedImageFile);
         if (files.length) {
           event.preventDefault();
-          insertFiles(files).catch(() => undefined);
+          insertFilesRef.current(files).catch(() => undefined);
           return true;
         }
         // A bare supported URL becomes a card; a URL inside prose stays a plain link.
@@ -356,12 +361,22 @@ export default function TiptapEditor({
         if (files.length) {
           event.preventDefault();
           const position = insertUploadedImages ? photoDropPosition(view, event) : undefined;
-          if (position !== null) insertFiles(files, position).catch(() => undefined);
+          if (position !== null) insertFilesRef.current(files, position).catch(() => undefined);
           return true;
         }
         return false;
       },
-    },
+    }),
+    [isPost, insertUploadedImages],
+  );
+
+  const editor = useEditor({
+    extensions,
+    content: initialContent,
+    contentType: 'markdown',
+    editable: mode === 'wysiwyg' && !readOnly,
+    immediatelyRender: false,
+    editorProps,
     onCreate: ({ editor: instance }) => {
       // Merge the consecutive images loaded from stored markdown into gallery
       // nodes before the editor first renders, so individual images never paint
@@ -370,7 +385,15 @@ export default function TiptapEditor({
         groupAdjacentImages(instance);
       }
     },
-    onUpdate: ({ editor: instance }) => onChangeRef.current(instance.getMarkdown()),
+    onUpdate: ({ editor: instance, transaction, appendedTransactions }) => {
+      if (!onDocumentChange) return onChangeRef.current(instance.getMarkdown());
+      if (transaction.docChanged || appendedTransactions.some(tr => tr.docChanged)) {
+        onDocumentChange(
+          instance.getMarkdown,
+          !isNodeEmpty(instance.state.doc, { ignoreWhitespace: true }),
+        );
+      }
+    },
     onFocus: () => setIsFocused(true),
     onBlur: () => setIsFocused(false),
   });
@@ -445,7 +468,8 @@ export default function TiptapEditor({
   // While the formatting pill is up on mobile, tell the dock to yield its slot so
   // the two pills cross-fade in place instead of overlapping. A selected card
   // keeps the pill up even without a caret, since its tools live there.
-  const showMobileToolbar = isMobile && mode === 'wysiwyg' && (isFocused || Boolean(toolbar?.card));
+  const showMobileToolbar =
+    isMobile && !readOnly && mode === 'wysiwyg' && (isFocused || Boolean(toolbar?.card));
   useEffect(() => {
     setMobileEditing(showMobileToolbar);
     return () => setMobileEditing(false);
@@ -461,25 +485,31 @@ export default function TiptapEditor({
     }
   }, [mode, value]);
 
-  // The ActionBar controls the view mode. Keep the editor's editable/content in
-  // sync, and reload markdown into the editor when leaving the textarea mode.
+  const syncMarkdown = useEffectEvent((instance: Editor, previous: EditViewMode) => {
+    if (mode === 'markdown') {
+      markdownAtEntry.current = value;
+      return;
+    }
+    if (previous !== 'markdown' || (onDocumentChange && value === markdownAtEntry.current)) {
+      return;
+    }
+    instance.commands.setContent(isPost ? value : mdxImagesToMarkdown(value), {
+      contentType: 'markdown',
+      emitUpdate: !onDocumentChange,
+    });
+    if (insertUploadedImages && !isPost) groupAdjacentImages(instance);
+  });
+
   useEffect(() => {
     if (!editor) {
       return;
     }
     const previousMode = previousModeRef.current;
     previousModeRef.current = mode;
-    if (mode === 'markdown') return;
-    if (previousMode === 'markdown' && (!isPost || valueRef.current !== editor.getMarkdown())) {
-      editor.commands.setContent(
-        isPost ? valueRef.current : mdxImagesToMarkdown(valueRef.current),
-        {
-          contentType: 'markdown',
-        },
-      );
-      if (insertUploadedImages && !isPost) {
-        groupAdjacentImages(editor);
-      }
+    if (previousMode !== mode) syncMarkdown(editor, previousMode);
+    if (mode === 'markdown') {
+      editor.setEditable(false, false);
+      return;
     }
     editor.setEditable(mode === 'wysiwyg' && !readOnly);
     // Entering edit puts the caret in the doc so the user can type immediately.
@@ -488,14 +518,14 @@ export default function TiptapEditor({
     if (mode === 'wysiwyg' && previousMode !== 'wysiwyg') {
       editor.commands.focus(autoFocus ? 'end' : undefined);
     }
-  }, [editor, mode, autoFocus, insertUploadedImages, isPost, readOnly]);
+  }, [editor, mode, autoFocus, readOnly]);
 
   if (!editor || !toolbar) {
     return <div className={cn('text-muted-foreground/60 text-sm', minHeightClassName)} />;
   }
 
   return (
-    <div className={cn('relative', className)}>
+    <div className={cn('relative', className)} inert={mode === 'wysiwyg' && readOnly}>
       {mode === 'markdown' ? (
         <textarea
           ref={markdownRef}
@@ -529,9 +559,11 @@ export default function TiptapEditor({
               }
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorViewModeContext.Provider value={mode}>
+              <EditorContent editor={editor} />
+            </EditorViewModeContext.Provider>
           </div>
-          <SelectionBubble editor={editor} state={toolbar} enabled={!isMobile} />
+          {!readOnly && <SelectionBubble editor={editor} state={toolbar} enabled={!isMobile} />}
           <AnimatePresence>
             {showMobileToolbar ? (
               <MobileFormatToolbar

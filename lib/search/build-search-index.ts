@@ -1,5 +1,5 @@
 import { RECORD_TYPES } from '@/lib/content-editing-validation';
-import { getPostListInfo, getRecordsInfo } from '@/lib/data/data';
+import { getPostIndexInfo, getRecordsInfo } from '@/lib/data/data';
 import { getAboutMDX, getLinesMDX, getPostMDX } from '@/lib/data/mdx';
 import { getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
 
@@ -10,7 +10,7 @@ import type { SearchDoc } from './types';
 export async function buildSearchDocs(): Promise<SearchDoc[]> {
   const months = await getMemosIndex();
   const [postMetas, memos, records, about, lines] = await Promise.all([
-    getPostListInfo(),
+    getPostIndexInfo(),
     getMemosByMonths(months), // ALL months (not getMemos()'s recent-2-month window)
     getRecordsInfo(),
     getAboutMDX(),
@@ -22,7 +22,7 @@ export async function buildSearchDocs(): Promise<SearchDoc[]> {
   // Metadata comes from the index; only the body needs the .mdx file, and each
   // one is a separately cached fetch.
   const posts = await Promise.all(
-    (postMetas ?? []).map(async meta => ({ meta, mdx: await getPostMDX(meta.slug) })),
+    (postMetas ?? []).map(async meta => ({ meta, mdx: await getPostMDX(meta) })),
   );
 
   for (const { meta, mdx } of posts) {

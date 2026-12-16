@@ -1,4 +1,4 @@
-import { resolveAssetSrc } from '../../../lib/assets.ts';
+import { isAssetKey, resolveAssetSrc, transformAssetUrl } from '../../../lib/assets.ts';
 
 /**
  * Newly-staged images live only in memory until the parent uploads them on save,
@@ -25,3 +25,8 @@ export const releaseImagePreviews = (keys: Iterable<string>) => {
 /** What an editor `<img>` loads for a stored src: the staged preview, else the public URL. */
 export const resolveEditorImageSrc = (src: string) =>
   previewSrcByKey.get(src) ?? resolveAssetSrc(src);
+
+export const resolveEditorThumbnailSrc = (src: string) => {
+  const url = resolveEditorImageSrc(src);
+  return isAssetKey(src) ? transformAssetUrl(url, 128, 75) : url;
+};

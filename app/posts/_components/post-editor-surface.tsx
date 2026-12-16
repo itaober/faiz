@@ -1,19 +1,21 @@
 'use client';
 
 import dayjs from 'dayjs';
-import { CalendarIcon, PinIcon, Trash2Icon } from 'lucide-react';
+import { CalendarIcon, Link2Icon, PinIcon, Trash2Icon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import PostTitle from '@/app/_components/post-title';
 import { useEditMode } from '@/components/edit-mode-context';
 import type { ActionBarTool, EditViewMode } from '@/components/editing/action-bar';
 import ConfirmDialog from '@/components/editing/confirm-dialog';
 import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
+import { TagPicker } from '@/components/editing/tag-picker';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
+import { usePostEditorOptions } from '@/hooks/use-post-editor-options';
 import {
   createPostAction,
   deletePostAction,
@@ -24,6 +26,13 @@ import type { PostMeta } from '@/lib/data/data';
 import { formatTime } from '@/lib/dayjs';
 import { markdownTodoListsToMdx, mdxToEditorMarkdown } from '@/lib/mdx-editing';
 import { preparePhotoMarkup } from '@/lib/post-images';
+import {
+  isPostSlug,
+  isValidPostSlug,
+  MAX_POST_SLUG_LENGTH,
+  POST_SLUG_TAKEN_MESSAGE,
+  suggestPostSlug,
+} from '@/lib/post-slug';
 import { unwrapActionResult } from '@/lib/types/action-result';
 import { cn } from '@/lib/utils';
 import { mergeByKey, type StagedEditorImage } from '@/lib/utils/editor-image';
@@ -37,25 +46,21 @@ interface IPostEditorSurfaceProps {
   onExit: () => void;
 }
 
-const slugify = (value: string) =>
-  value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-const parseTags = (value: string) =>
-  value
-    .split(',')
-    .map(tag => tag.trim())
-    .filter(Boolean);
-
 const formatPostDateInput = (value?: string) => {
   if (!value) {
     return formatTime().slice(0, 10);
   }
   return value.slice(0, 10);
 };
+
+function getPostAddress(value: string, saved: string | undefined, focused: boolean) {
+  const slug = value === saved ? value : value.trim().toLowerCase();
+  const valid = isValidPostSlug(slug, saved);
+  const pendingHyphen = focused && slug.endsWith('-') && isPostSlug(`${slug}a`);
+  if (valid || !slug || pendingHyphen) return { slug, valid };
+  const hint = slug === 'new' ? 'This URL is reserved.' : 'Use a–z, 0–9 and single hyphens.';
+  return { slug, valid, hint };
+}
 
 export default function PostEditorSurface({
   post,
@@ -82,21 +87,33 @@ export default function PostEditorSurface({
     remove,
   } = useContentEditor();
   const [title, setTitle] = useState(post?.title ?? '');
-  const [tags, setTags] = useState(post?.tags.join(', ') ?? '');
+  const [customSlug, setCustomSlug] = useState(post?.slug);
+  const [addressFocus, setAddressFocus] = useState<'pointer' | 'keyboard'>();
+  const addressHintId = useId();
+  const [tags, setTags] = useState(post?.tags ?? []);
   const [pinned, setPinned] = useState(Boolean(post?.pinned));
   const [createdDate, setCreatedDate] = useState(formatPostDateInput(post?.createdTime));
   // Checkboxes (<TodoList>/<CheckboxRoot>) edit as markdown task lists, like pages.
   const [content, setContent] = useState(() =>
     mdxToEditorMarkdown(preparePhotoMarkup(initialContent ?? '', 'legacy')),
   );
+  const readContent = useRef(() => content);
+  const [hasContent, setHasContent] = useState(() => Boolean(content.trim()));
   const [contentRevision, setContentRevision] = useState(revision);
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
+  const uploadedImages = useRef(new Map<string, Blob>());
   const postDateInputRef = useRef<HTMLInputElement>(null);
+  const addressRef = useRef<HTMLLabelElement>(null);
 
-  const slug = useMemo(() => post?.slug ?? (slugify(title) || 'post'), [post, title]);
-  const uploadEntityId = slug;
-  const isSaveDisabled = activity.busy || !title.trim() || !content.trim();
   const isPreview = mode === 'preview';
+  const options = usePostEditorOptions(isSignedIn, !isPreview, post?.slug);
+  const address = customSlug ?? suggestPostSlug(title);
+  const {
+    slug,
+    valid,
+    hint: addressHint,
+  } = getPostAddress(address, post?.slug, Boolean(addressFocus));
+  const isSaveDisabled = activity.busy || !valid || !title.trim() || !hasContent;
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
   const pinDirty = pinned !== Boolean(post?.pinned);
@@ -114,30 +131,60 @@ export default function PostEditorSurface({
     }
   };
 
+  const changeMarkdown = (markdown: string) => {
+    readContent.current = () => markdown;
+    setContent(markdown);
+    setHasContent(Boolean(markdown.trim()));
+  };
+
+  const changeMode = (next: EditViewMode) => {
+    setAddressFocus(undefined);
+    if (next === 'markdown') changeMarkdown(readContent.current());
+    setMode(next);
+  };
+
   const handleSubmit = () => {
-    const mdxContent = markdownTodoListsToMdx(preparePhotoMarkup(content, 'edit'));
+    if (isSaveDisabled || activity.isBusy()) return;
+    const mdxContent = markdownTodoListsToMdx(preparePhotoMarkup(readContent.current(), 'edit'));
+    const loading = isEdit ? 'Saving post…' : 'Publishing post…';
     submit<IPostSaveResult | undefined>({
-      loading: isEdit ? 'Updating...' : 'Publishing...',
+      loading,
       success: isEdit ? 'Post updated' : 'Post published',
       errorFallback: 'Save failed',
       onSuccess: saved => {
+        uploadedImages.current.clear();
         setStagedImages([]);
         setMode('preview');
         // Adopt the revision we just wrote, so saving again without reopening
         // the editor isn't reported as a conflict.
         setContentRevision(saved?.revision);
-        router.refresh();
-        if (!isEdit && saved?.post.slug) {
-          router.push(`/posts/${saved.post.slug}`);
+        if (saved && isPostSlug(saved.post.slug) && saved.post.slug !== post?.slug) {
+          const url = `/posts/${saved.post.slug}`;
+          if (isEdit) router.replace(url);
+          else router.push(url);
+        } else {
+          router.refresh();
         }
       },
-      run: async () => {
-        await uploadStagedEditorImages({ images: stagedImages, content: mdxContent });
+      run: async report => {
+        await uploadStagedEditorImages({
+          images: stagedImages,
+          content: mdxContent,
+          uploaded: uploadedImages.current,
+          beforeUpload: async () => {
+            if (await options.isTakenBeforeUpload(slug)) throw new Error(POST_SLUG_TAKEN_MESSAGE);
+          },
+          onProgress: (completed, total) => {
+            if (completed === total) report(loading);
+            else
+              report(total === 1 ? 'Uploading photo…' : `Uploading photos… ${completed}/${total}`);
+          },
+        });
 
         const payload = {
           title,
           slug,
-          tags: parseTags(tags),
+          tags,
           pinned,
           createdDate,
           content: mdxContent,
@@ -176,17 +223,15 @@ export default function PostEditorSurface({
     });
   };
 
-  const parsedTags = parseTags(tags);
-  const tagsWidth = `${Math.min(Math.max(tags.length || 4, 4), 32)}ch`;
-
   const editableMeta = (
-    <>
-      <div className="flex min-h-6 items-center gap-1">
+    <div className="relative flex h-6 w-full min-w-0 items-center gap-1.5 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1">
         <CalendarIcon className="size-3.5 shrink-0" />
         <span className="relative -mx-1 inline-flex items-center">
           <button
             type="button"
             onClick={openPostDatePicker}
+            disabled={isSubmitting}
             className="focus-ring hover:text-foreground rounded-sm px-1 transition-colors"
             aria-label="Edit post date"
           >
@@ -198,6 +243,7 @@ export default function PostEditorSurface({
             aria-label="Post date"
             type="date"
             value={createdDate}
+            disabled={isSubmitting}
             onChange={event => setCreatedDate(event.target.value)}
             tabIndex={-1}
             className="pointer-events-none absolute inset-0 h-full w-full opacity-0 [color-scheme:light] dark:[color-scheme:dark]"
@@ -205,21 +251,60 @@ export default function PostEditorSurface({
         </span>
       </div>
       <span>·</span>
-      <input
-        name="post-tags-inline"
-        aria-label="Post tags"
+      <TagPicker
         value={tags}
-        onChange={event => setTags(event.target.value)}
-        placeholder="tags"
-        style={{ width: tagsWidth }}
-        className={cn(
-          'focus-ring border-border placeholder:text-muted-foreground/70 h-6 max-w-[18rem] min-w-14 rounded-md border bg-transparent px-2 py-0.5 text-xs font-medium outline-none transition-colors',
-          tags.trim()
-            ? 'text-muted-foreground hover:bg-muted/65 hover:text-foreground focus:text-foreground'
-            : 'text-muted-foreground/70 focus:text-foreground',
-        )}
+        options={options.tags}
+        onOpen={options.ensureOptions}
+        avoidRef={addressRef}
+        onChange={setTags}
+        disabled={isSubmitting}
       />
-    </>
+      <span aria-hidden="true" className="hidden sm:inline">
+        ·
+      </span>
+      <label
+        ref={addressRef}
+        onPointerDown={() => setAddressFocus('pointer')}
+        className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full max-sm:mt-1 sm:relative"
+      >
+        <span className="hidden sm:inline">/posts/</span>
+        <Link2Icon className="mr-1 size-3.5 shrink-0 sm:hidden" />
+        <input
+          name="post-slug"
+          aria-label="Post URL"
+          autoCapitalize="none"
+          autoComplete="off"
+          autoCorrect="off"
+          inputMode="url"
+          spellCheck={false}
+          required
+          maxLength={MAX_POST_SLUG_LENGTH}
+          value={address}
+          readOnly={isSubmitting}
+          placeholder="short-name"
+          title={addressHint ?? `/posts/${slug}`}
+          aria-invalid={Boolean(addressHint)}
+          aria-describedby={addressHint ? addressHintId : undefined}
+          onFocus={() => setAddressFocus(current => current ?? 'keyboard')}
+          onChange={event => setCustomSlug(event.target.value)}
+          onBlur={() => {
+            setAddressFocus(undefined);
+            if (customSlug !== undefined) setCustomSlug(slug || post?.slug);
+          }}
+          className={cn(
+            'placeholder:text-muted-foreground/70 min-w-0 flex-1 truncate bg-transparent outline-none transition-colors hover:text-foreground focus:text-foreground focus:text-clip',
+            addressFocus === 'keyboard' && 'focus:shadow-[inset_0_-1px_var(--muted-foreground)]',
+          )}
+        />
+        <span
+          id={addressHintId}
+          role="status"
+          className="pointer-events-none max-w-1/2 text-right text-xs leading-3 max-sm:not-empty:pl-2 sm:absolute sm:inset-x-0 sm:top-full sm:mt-1 sm:max-w-none sm:text-left sm:leading-4"
+        >
+          {addressHint}
+        </span>
+      </label>
+    </div>
   );
 
   const tools: ActionBarTool[] = [
@@ -227,6 +312,7 @@ export default function PostEditorSurface({
       icon: PinIcon,
       label: pinned ? 'Unpin' : 'Pin to top',
       active: pinned,
+      disabled: isSubmitting,
       activeFill: true,
       onClick: () => setPinned(value => !value),
     },
@@ -235,6 +321,7 @@ export default function PostEditorSurface({
     tools.push({
       icon: Trash2Icon,
       label: 'Delete post',
+      disabled: isSubmitting,
       danger: true,
       onClick: () => setConfirmOpen(true),
     });
@@ -247,7 +334,7 @@ export default function PostEditorSurface({
     onSignIn: () => setSettingsOpen(true),
     mode,
     activity,
-    onModeChange: setMode,
+    onModeChange: changeMode,
     tools,
     onExit,
     onSave: handleSubmit,
@@ -259,13 +346,14 @@ export default function PostEditorSurface({
   return (
     <>
       <PostTitle
+        className="[&_h1]:min-w-0 [&_h1]:flex-1"
         title={title || 'Post title'}
         titleNode={
           <input
             name="post-title"
             aria-label="Post title"
             value={title}
-            readOnly={isPreview}
+            readOnly={isPreview || isSubmitting}
             onChange={event => setTitle(event.target.value)}
             onClick={event => event.stopPropagation()}
             placeholder="Post title"
@@ -275,22 +363,25 @@ export default function PostEditorSurface({
             )}
           />
         }
-        createdTime={isPreview ? (post?.createdTime ?? createdDate) : undefined}
-        updatedTime={isPreview ? post?.updatedTime : undefined}
-        tags={isPreview ? parsedTags : undefined}
-        metaNode={isPreview ? undefined : editableMeta}
+        {...(isPreview
+          ? { createdTime: createdDate, updatedTime: post?.updatedTime, tags }
+          : { metaNode: editableMeta })}
       />
 
       <TiptapEditor
         key={post?.slug ?? 'new-post'}
         value={content}
-        onChange={setContent}
+        onChange={changeMarkdown}
+        onDocumentChange={(readMarkdown, present) => {
+          readContent.current = readMarkdown;
+          setHasContent(present);
+        }}
         mode={mode}
         uploadScope="posts"
-        uploadEntityId={uploadEntityId}
+        uploadEntityId={slug || 'post'}
         placeholder="Start writing… type / for blocks"
         editorClassName="site-prose-editor-content"
-        minHeightClassName={content.trim() ? 'min-h-0' : 'min-h-40'}
+        minHeightClassName={hasContent ? 'min-h-0' : 'min-h-40'}
         autoFocus={!isEdit}
         readOnly={isSubmitting}
         onProcessingChange={updateProcessing}

@@ -333,8 +333,9 @@ const replaceOutsideInlineCode = (
  * Stored MDX as the editor loads it: todo lists and links become markdown. A todo list writes
  * its own links, so one kept as written keeps its <Link>s.
  */
-export const mdxToEditorMarkdown = (value: string) =>
-  transformOutsideMdxBlocks(
+export const mdxToEditorMarkdown = (value: string) => {
+  if (!/<(?:TodoList|CheckboxRoot|Link)\b/.test(value)) return value;
+  return transformOutsideMdxBlocks(
     value,
     segment =>
       mapMatches(
@@ -350,6 +351,7 @@ export const mdxToEditorMarkdown = (value: string) =>
       ),
     'inline',
   );
+};
 
 /**
  * The editor's markdown as it is saved: the inverse of {@link mdxToEditorMarkdown}. Links go
@@ -357,20 +359,25 @@ export const mdxToEditorMarkdown = (value: string) =>
  * and an inline element's attributes aren't markdown. Todo lists skip only blocks, so a task
  * holding inline JSX stays one item.
  */
-export const markdownTodoListsToMdx = (value: string) =>
-  transformOutsideMdxBlocks(
-    transformOutsideMdxBlocks(value, segment =>
+export const markdownTodoListsToMdx = (value: string) => {
+  if (value.includes('- [')) {
+    value = transformOutsideMdxBlocks(value, segment =>
       segment.replace(markdownChecklistPattern, match => {
         const prefix = match.startsWith('\n') ? '\n' : '';
         return `${prefix}${checklistToMdx(match.trim())}\n`;
       }),
-    ),
+    );
+  }
+  if (!value.includes('](')) return value;
+  return transformOutsideMdxBlocks(
+    value,
     segment =>
       replaceOutsideInlineCode(segment, markdownLinkPattern, (match, bang, label, href) =>
         bang ? match : `<Link href="${href}">${label}</Link>`,
       ),
     'all',
   );
+};
 
 /**
  * Parses MDX without evaluating expressions. Structural reads tolerate invalid JavaScript

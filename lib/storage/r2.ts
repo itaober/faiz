@@ -2,6 +2,7 @@ import { AwsClient } from 'aws4fetch';
 import { unstable_cache, updateTag } from 'next/cache';
 
 import { assetObjectKey, encodeKey } from '@/lib/assets';
+import { UPLOAD_URL_TTL_SECONDS } from '@/lib/constants/image';
 import { fetchWithRetry } from '@/lib/data/fetch-with-retry';
 import { StorageError } from '@/lib/errors';
 import { getServerEnv } from '@/lib/server/env';
@@ -18,7 +19,6 @@ const CONTENT_TAG = 'content';
 // anywhere else (a preview, local dev, a restore in the dashboard) takes to show.
 const CONTENT_REVALIDATE_SECONDS = 60;
 const HISTORY_PREFIX = '_history';
-const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 
 let client: AwsClient | undefined;
 const getClient = () => {

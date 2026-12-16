@@ -12,8 +12,11 @@ import { movePhoto } from '../components/editing/tiptap/photo-move.ts';
 import { photoDropPosition } from '../components/editing/tiptap/post-photo-drag.ts';
 import {
   cssMilliseconds,
+  photoScroll,
   reorderOffsets,
   thumbnailDestination,
+  thumbnailRowIntent,
+  thumbnailScroll,
 } from '../components/editing/tiptap/post-photo-preview.ts';
 import { MdxBlockBase, parsePostBlock } from '../lib/mdx-block.ts';
 import { postGalleryConfig, postImageConfig } from '../lib/post-image-extensions.ts';
@@ -323,12 +326,113 @@ test('sort previews reserve the dragged block height and slide thumbnail neighbo
   assert.deepEqual(offsets(1, 1, false), {});
 });
 
+test('small reversals across a thumbnail edge keep the current slot', () => {
+  const thumbs = [0, 64, 128].map(left => ({ left, right: left + 56 }));
+  let held = 0;
+  for (const x of [70, 64, 62, 65]) {
+    held = thumbnailDestination(thumbs, 0, x, held);
+    assert.equal(held, 1);
+  }
+  assert.equal(thumbnailDestination(thumbs, 0, 59, held), 0);
+});
+
 test('the whole thumbnail gap inserts between its neighbors from either direction', () => {
   const thumbs = [0, 64, 128].map(left => ({ left, right: left + 56 }));
   for (const x of [56.1, 60, 63.9]) assert.equal(thumbnailDestination(thumbs, 2, x), 1);
   for (const x of [120.1, 124, 127.9]) assert.equal(thumbnailDestination(thumbs, 0, x), 1);
   assert.equal(thumbnailDestination(thumbs, 2, -4), 0);
   assert.equal(thumbnailDestination(thumbs, 0, 200), 2);
+});
+
+test('shallow diagonals and horizontal reversals stay in the row until a clear vertical turn', () => {
+  const start = () => thumbnailRowIntent({ x: 0, y: 100 }, { top: 72, bottom: 128 });
+  for (const direction of [-1, 1]) {
+    const drag = start();
+    for (let step = 1; step <= 12; step++)
+      assert.ok(drag({ x: direction * 26 * step, y: 100 + direction * 6 * step }));
+    assert.ok(drag({ x: direction * 50, y: 100 + direction * 72 }));
+    assert.equal(drag({ x: direction * 50, y: 100 + direction * 90 }), false);
+    assert.equal(drag({ x: 0, y: 100 + direction * 55 }), false);
+    assert.ok(drag({ x: 0, y: 100 + direction * 28 }));
+
+    const turn = start();
+    assert.ok(turn({ x: direction * 305, y: 100 }));
+    assert.ok(turn({ x: direction * 305, y: 100 + direction * 63 }));
+    assert.equal(turn({ x: direction * 305, y: 100 + direction * 65 }), false);
+    assert.equal(start()({ x: direction * 140, y: 100 + direction * 70 }), false);
+    assert.equal(start()({ x: direction * 500, y: 100 + direction * 96 }), false);
+  }
+});
+
+function frameClock() {
+  let now = 0;
+  let pending = null;
+  return {
+    viewport: {
+      performance: { now: () => now },
+      requestAnimationFrame(callback) {
+        pending = callback;
+        return 1;
+      },
+      cancelAnimationFrame() {
+        pending = null;
+      },
+    },
+    scheduled: () => pending !== null,
+    tick(time) {
+      now = time;
+      const callback = pending;
+      pending = null;
+      callback?.(now);
+    },
+  };
+}
+
+test('holding the strip edge travels equally far at 60, 120 and 144 Hz and stops on release', () => {
+  for (const hz of [60, 120, 144]) {
+    const clock = frameClock();
+    const strip = {
+      ownerDocument: { defaultView: clock.viewport },
+      clientWidth: 360,
+      scrollWidth: 1700,
+      scrollLeft: 300,
+    };
+    const scroll = thumbnailScroll(strip);
+    function hold(speed) {
+      const start = clock.viewport.performance.now();
+      for (let i = 1; i <= hz; i++) {
+        scroll(speed);
+        clock.tick(start + (1000 * i) / hz);
+      }
+    }
+    hold(480);
+    assert.ok(Math.abs(strip.scrollLeft - 780) <= 1);
+    hold(-60);
+    assert.ok(Math.abs(strip.scrollLeft - 720) <= 1);
+    scroll(0);
+    assert.equal(clock.scheduled(), false);
+  }
+});
+
+test('reaching a scroll boundary stops the frames and permits an immediate reversal or cancel', () => {
+  const clock = frameClock();
+  let position = 9;
+  const scroll = photoScroll(clock.viewport, pixels => {
+    position = Math.max(0, Math.min(11, position + pixels));
+    return position > 0 && position < 11;
+  });
+  scroll(480);
+  clock.tick(10);
+  assert.equal(position, 11);
+  assert.equal(clock.scheduled(), false);
+  scroll(-480);
+  clock.tick(17);
+  assert.equal(position, 8);
+  assert.equal(clock.scheduled(), true);
+  scroll(0);
+  clock.tick(32);
+  assert.equal(position, 8);
+  assert.equal(clock.scheduled(), false);
 });
 
 test('photo motion keeps the same duration after CSS minification', () => {
