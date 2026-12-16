@@ -103,6 +103,7 @@ export default function PostEditorSurface({
   const [stagedImages, setStagedImages] = useState<StagedEditorImage[]>([]);
   const uploadedImages = useRef(new Map<string, Blob>());
   const postDateInputRef = useRef<HTMLInputElement>(null);
+  const addressRef = useRef<HTMLLabelElement>(null);
 
   const isPreview = mode === 'preview';
   const options = usePostEditorOptions(isSignedIn, !isPreview, post?.slug);
@@ -250,11 +251,19 @@ export default function PostEditorSurface({
         </span>
       </div>
       <span>·</span>
-      <TagPicker value={tags} options={options.tags} onChange={setTags} disabled={isSubmitting} />
+      <TagPicker
+        value={tags}
+        options={options.tags}
+        onOpen={options.ensureOptions}
+        avoidRef={addressRef}
+        onChange={setTags}
+        disabled={isSubmitting}
+      />
       <span aria-hidden="true" className="hidden sm:inline">
         ·
       </span>
       <label
+        ref={addressRef}
         onPointerDown={() => setAddressFocus('pointer')}
         className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full max-sm:mt-1 sm:relative"
       >

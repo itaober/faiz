@@ -24,10 +24,21 @@ export function addPostTags(value: string[], options: string[], text: string) {
   return added.length ? [...value, ...added] : value;
 }
 
-interface ITagChoice {
+export interface ITagChoice {
   name: string;
   selected: boolean;
   create?: boolean;
+}
+
+export function defaultPostTagChoice([first, second]: ITagChoice[]) {
+  if (second && !second.create) return;
+  return first?.selected ? second : first;
+}
+
+export function togglePostTag(value: string[], choice: ITagChoice) {
+  if (!choice.selected) return [...value, choice.name];
+  const key = tagKey(choice.name);
+  return value.filter(name => tagKey(name) !== key);
 }
 
 export function postTagChoices(value: string[], options: string[], query: string): ITagChoice[] {

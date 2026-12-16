@@ -2,29 +2,43 @@
 
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { CheckIcon, PlusIcon, SearchIcon } from 'lucide-react';
-import { type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { addPostTags, postTagChoices } from '@/lib/post-tags';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  addPostTags,
+  defaultPostTagChoice,
+  type ITagChoice,
+  postTagChoices,
+  togglePostTag,
+} from '@/lib/post-tags';
 import { cn } from '@/lib/utils';
 import { markEditingOverlayClosed, markEditingOverlayOpen } from './editing-overlays';
 
 interface ITagPickerProps {
   value: string[];
   options: string[];
+  onOpen: () => void;
+  avoidRef?: RefObject<HTMLElement | null>;
   onChange: (tags: string[]) => void;
   disabled: boolean;
 }
 
-function positionMenu(button: HTMLElement, menu: HTMLElement) {
+function positionMenu(button: HTMLElement, menu: HTMLElement, avoid?: HTMLElement | null) {
   const anchor = button.getBoundingClientRect();
   const viewport = window.visualViewport;
   const top = (viewport?.offsetTop ?? 0) + 8;
   const left = (viewport?.offsetLeft ?? 0) + 8;
   const right = left + (viewport?.width ?? window.innerWidth) - 16;
   const bottom = top + (viewport?.height ?? window.innerHeight) - 16;
-  const below = Math.max(
-    top,
-    anchor.bottom + (window.matchMedia('(width < 40rem)').matches ? 34 : 6),
-  );
+  const lowerEdge = Math.max(anchor.bottom, avoid?.getBoundingClientRect().bottom ?? anchor.bottom);
+  const below = Math.max(top, lowerEdge + 6);
   const above = Math.min(bottom, anchor.top - 6);
   const flip = bottom - below < Math.min(240, above - top);
   menu.style.maxWidth = `${right - left}px`;
@@ -34,7 +48,14 @@ function positionMenu(button: HTMLElement, menu: HTMLElement) {
   menu.style.bottom = flip ? `${window.innerHeight - above}px` : 'auto';
 }
 
-export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagPickerProps>) {
+export function TagPicker({
+  value,
+  options,
+  onOpen,
+  avoidRef,
+  onChange,
+  disabled,
+}: Readonly<ITagPickerProps>) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -56,7 +77,7 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
     const trigger = button.current;
     const panel = menu.current;
     if (!trigger || !panel) return;
-    const update = () => positionMenu(trigger, panel);
+    const update = () => positionMenu(trigger, panel, avoidRef?.current);
     markEditingOverlayOpen();
     update();
     input.current?.focus({ preventScroll: true });
@@ -71,7 +92,7 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
       window.visualViewport?.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('scroll', update);
     };
-  }, [visible]);
+  }, [visible, avoidRef]);
 
   const reset = () => {
     setQuery('');
@@ -80,12 +101,8 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
     list.current?.scrollTo({ top: 0 });
   };
 
-  const select = (index: number) => {
-    const choice = choices[index];
-    if (!choice) return;
-    onChange(
-      choice.selected ? value.filter(name => name !== choice.name) : [...value, choice.name],
-    );
+  const select = (choice: ITagChoice) => {
+    onChange(togglePostTag(value, choice));
     reset();
     input.current?.focus({ preventScroll: true });
   };
@@ -110,10 +127,13 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
     if (event.key === 'Enter') {
       event.preventDefault();
       if (event.repeat || event.metaKey || event.ctrlKey) return;
-      if (active >= 0 || count === 1 || (count === 2 && choices[1].create)) {
-        select(Math.max(0, active));
+      const choice = choices[active] ?? defaultPostTagChoice(choices);
+      if (choice) {
+        select(choice);
         return;
       }
+      next = choices.findIndex(item => !item.selected);
+      if (next < 0) return;
     } else if (event.key === 'ArrowDown') {
       next = (active + 1) % count;
     } else if (event.key === 'ArrowUp') {
@@ -140,6 +160,7 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
           if (visible) event.preventDefault();
         }}
         onClick={() => {
+          if (!visible) onOpen();
           reset();
           setOpen(!visible);
         }}
@@ -219,14 +240,15 @@ export function TagPicker({ value, options, onChange, disabled }: Readonly<ITagP
                 title={choice.name}
                 className={cn(
                   'flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left sm:min-h-8',
+                  active < 0 && 'hover:bg-muted',
                   index === active && 'bg-muted',
                   !choice.selected &&
                     choices[index - 1]?.selected &&
                     'relative mt-2 before:pointer-events-none before:absolute before:inset-x-1 before:-top-1 before:h-px before:bg-border',
                 )}
                 onMouseDown={event => event.preventDefault()}
-                onMouseMove={() => setActive(index)}
-                onClick={() => select(index)}
+                onMouseMove={() => setActive(-1)}
+                onClick={() => select(choice)}
               >
                 <span className="min-w-0 flex-1 truncate">
                   {choice.create ? `Create “${choice.name}”` : choice.name}

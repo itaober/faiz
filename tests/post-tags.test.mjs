@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { addPostTags, normalizePostTag, postTagChoices } from '../lib/post-tags.ts';
+import {
+  addPostTags,
+  defaultPostTagChoice,
+  normalizePostTag,
+  postTagChoices,
+  togglePostTag,
+} from '../lib/post-tags.ts';
 
 test('new tags use the same spelling as saved post metadata', () => {
   assert.equal(normalizePostTag('  春天  \t 散步  '), '春天-散步');
@@ -33,6 +39,29 @@ test('search reuses exact names and offers creation after partial matches', () =
   assert.deepEqual(postTagChoices([], [], '  新 标签 '), [
     { name: '新-标签', selected: false, create: true },
   ]);
+});
+
+test('Enter creates a prefix of an already selected tag and never removes a selection', () => {
+  const value = ['react-native'];
+  const prefix = defaultPostTagChoice(postTagChoices(value, [], 'react'));
+  assert.deepEqual(togglePostTag(value, prefix), ['react-native', 'react']);
+  for (const query of ['', '  ', 'React-Native', 'react native']) {
+    assert.equal(defaultPostTagChoice(postTagChoices(value, [], query)), undefined);
+  }
+});
+
+test('Enter still prefers one unselected match and leaves multiple matches for navigation', () => {
+  const history = ['Photo-Walk', 'Plog'];
+  assert.equal(defaultPostTagChoice(postTagChoices([], history, 'pho'))?.name, 'Photo-Walk');
+  assert.equal(defaultPostTagChoice(postTagChoices([], history, 'p')), undefined);
+  assert.equal(defaultPostTagChoice(postTagChoices([], history, '散步'))?.name, '散步');
+});
+
+test('explicitly removing a tag clears all legacy spellings represented by that choice', () => {
+  const value = ['React', 'react', 'Photo Walk', 'photo-walk', 'jot'];
+  const [react] = postTagChoices(value, [], 'react');
+  const [photo] = postTagChoices(value, [], 'photo');
+  assert.deepEqual(togglePostTag(togglePostTag(value, react), photo), ['jot']);
 });
 
 test('typing or pasting a batch keeps existing spelling, order and unique names', () => {
