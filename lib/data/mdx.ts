@@ -5,8 +5,8 @@ import { CONTENT_KEYS } from '@/lib/content-keys';
 import { readContent } from '@/lib/storage/r2';
 
 import { cachedResource } from './common';
-import { getPostIndexInfo, type PostIndex, type PostMeta, PostMetaSchema } from './data';
-import { postAliasTarget } from './post-rename';
+import { getPostIndexInfo, type PostIndex, PostMetaSchema } from './data';
+import { canonicalPostAt, postAliasTarget } from './post-rename';
 
 // Frontmatter and the posts index hold the same fields, so they share
 // one schema — pages/*.mdx uses the same shape as posts.
@@ -42,11 +42,20 @@ export async function publishedPostContent(
   const index = posts === undefined ? await getPostIndexInfo() : posts;
   if (postAliasTarget(index, slug)) return null;
   const parsed = matter(raw);
-  if (parsed.data.renamedFrom && !index?.some(post => post.slug === slug)) return null;
+  const { renamedFrom } = parsed.data;
+  if (renamedFrom !== undefined) {
+    const owner = canonicalPostAt(index ?? [], slug);
+    if (
+      !owner?.aliases?.some(
+        alias => alias.slug === renamedFrom?.slug && alias.revision === renamedFrom.revision,
+      )
+    )
+      return null;
+  }
   return parsed;
 }
 
-export const getPostMDX = cachedResource('post', async (post: string | PostMeta) => {
+export const getPostMDX = cachedResource('post', async (post: string | PostIndex[number]) => {
   const slug = typeof post === 'string' ? post : post.slug;
   const [raw, posts] = await Promise.all([
     readContent(CONTENT_KEYS.post(slug)),

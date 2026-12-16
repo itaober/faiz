@@ -1,5 +1,5 @@
 import { RECORD_TYPES } from '@/lib/content-editing-validation';
-import { getPostListInfo, getRecordsInfo } from '@/lib/data/data';
+import { getPostIndexInfo, getRecordsInfo } from '@/lib/data/data';
 import { getAboutMDX, getLinesMDX, getPostMDX } from '@/lib/data/mdx';
 import { getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
 
@@ -10,7 +10,7 @@ import type { SearchDoc } from './types';
 export async function buildSearchDocs(): Promise<SearchDoc[]> {
   const months = await getMemosIndex();
   const [postMetas, memos, records, about, lines] = await Promise.all([
-    getPostListInfo(),
+    getPostIndexInfo(),
     getMemosByMonths(months), // ALL months (not getMemos()'s recent-2-month window)
     getRecordsInfo(),
     getAboutMDX(),

@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import { resolveAssetSrc } from '@/lib/assets';
 import { RSS_FEED_PATH } from '@/lib/constants/seo';
 import { newestFirst } from '@/lib/created-time';
-import { getMetaInfo, getPostListInfo, type PostList } from '@/lib/data/data';
+import { getMetaInfo, getPostIndexInfo, type PostIndex } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
 import { getMemos, type MemoList } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown } from '@/lib/mdx-editing';
@@ -39,7 +39,7 @@ const toFeedHtml = (content: string) =>
   marked(resolveMarkdownImages(mdxImagesToMarkdown(mdxTodoListsToMarkdown(content))));
 
 const createPostFeedItems = async (
-  postList: PostList,
+  postList: PostIndex,
   feedDomain: string,
 ): Promise<IFeedItem[]> => {
   // The index lists pinned posts first, so order by date before cutting.
@@ -126,7 +126,7 @@ const createMemoFeedItems = async (
 export async function GET() {
   const [metaInfo, postList, memoList] = await Promise.all([
     getMetaInfo(),
-    getPostListInfo(),
+    getPostIndexInfo(),
     getMemos(),
   ]);
 

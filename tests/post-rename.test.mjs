@@ -18,10 +18,12 @@ let indexReads = 0;
 export const headers = async () => new Headers();
 export const requireEditSession = async () => null;
 export const revalidatePath = path => paths.add(path);
+export const listContent = async () => [];
+export const resolveAssetSrc = src => src;
 export const readContent = async key => files.get(key)?.text ?? null;
 export const readContentForUpdate = async key => files.get(key) ?? null;
 export const readContentJson = async key => {
-  indexReads++;
+  if (key === index) indexReads++;
   return JSON.parse(await readContent(key));
 };
 export const readContentJsonForUpdate = async key => {
@@ -33,7 +35,7 @@ export const writeContentJson = (key, data, expected) =>
   writeContent(key, JSON.stringify(data), expected);
 
 export async function writeContent(key, text, expected) {
-  const finalizing = key === target && !text.includes('renamedFrom:');
+  const finalizing = key !== index && text && !text.includes('renamedFrom:');
   if ((fault === 'marker' && finalizing) || (fault === 'retirement' && key === source && !text))
     throw new StorageError(503, 'Interrupted cleanup');
   if (fault === 'concurrent edit' && finalizing)
@@ -49,17 +51,22 @@ let actions;
 let editor;
 let mdx;
 let data;
+let feed;
+let search;
 before(async () => {
   const lib = new URL('../lib/', import.meta.url);
+  const feedRoute = new URL('../app/feed.xml/route.ts', import.meta.url);
   const stubs = new Set([
     'next/cache',
     'next/headers',
+    '@/lib/assets',
     '@/lib/server/edit-session',
     '@/lib/storage/r2',
   ]);
   const hooks = registerHooks({
     resolve(specifier, context, next) {
-      if (!context.parentURL?.startsWith(lib.href)) return next(specifier, context);
+      if (!context.parentURL?.startsWith(lib.href) && context.parentURL !== feedRoute.href)
+        return next(specifier, context);
       if (stubs.has(specifier)) return { url: import.meta.url, shortCircuit: true };
       const alias = /^@\/lib\/([a-z-]+(?:\/[a-z-]+)*)$/.exec(specifier);
       if (alias) return next(new URL(`${alias[1]}.ts`, lib).href, context);
@@ -73,6 +80,8 @@ before(async () => {
     editor = await import('../lib/actions/load-editable-content.ts');
     mdx = await import('../lib/data/mdx.ts');
     data = await import('../lib/data/data.ts');
+    feed = await import(feedRoute);
+    search = await import('../lib/search/build-search-index.ts');
   } finally {
     hooks.deregister();
   }
@@ -83,6 +92,9 @@ let rename;
 beforeEach(async t => {
   t.mock.method(console, 'error', () => {});
   files.clear();
+  files.set(CONTENT_KEYS.site, {
+    text: JSON.stringify({ name: 'Test', site: 'https://example.test' }),
+  });
   fault = undefined;
   const created = await actions.createPostAction(original);
   assert.ok(created.success);
@@ -113,11 +125,7 @@ for (const stage of ['index response', 'marker', 'retirement']) {
     const old = await editor.loadEditableContentAction({ kind: 'post', slug: 'before' });
     assert.equal(old.code, 'NOT_FOUND');
     assert.equal((await mdx.getPostMDX('after')).content.trim(), 'Updated');
-    const [listed] = await data.getPostListInfo();
-    assert.equal(listed.aliases, undefined);
-    const reads = indexReads;
-    assert.equal((await mdx.getPostMDX(listed)).content.trim(), 'Updated');
-    assert.equal(indexReads, reads);
+    assert.equal((await data.getPostListInfo())[0].aliases, undefined);
 
     paths.clear();
     const retry = await actions.updatePostAction(rename);
@@ -127,6 +135,52 @@ for (const stage of ['index response', 'marker', 'retirement']) {
     assert.ok(!files.get(target).text.includes('renamedFrom:'));
     assert.equal(retry.data.revision, files.get(target).revision);
     assert.deepEqual(await actions.updatePostAction(rename), retry);
+  });
+}
+
+async function assertPublication(slug, content, published) {
+  const post = await mdx.getPostMDX(slug);
+  const edit = await editor.loadEditableContentAction({ kind: 'post', slug });
+  const reads = indexReads;
+  const rss = await (await feed.GET()).text();
+  const docs = JSON.stringify(await search.buildSearchDocs());
+  assert.equal(indexReads, reads + 2);
+  assert.doesNotMatch(rss + docs, /aliases|revision|renamedFrom/);
+  assert.deepEqual(
+    {
+      page: post?.content.trim() === content,
+      editor: edit.data?.content.trim() === content,
+      feed: rss.includes(content),
+      search: docs.includes(content),
+    },
+    { page: published, editor: published, feed: published, search: published },
+  );
+}
+
+test('a stale index cannot publish a staged return to a previous address', async () => {
+  const stale = files.get(index);
+  const moved = await actions.updatePostAction(rename);
+  rename = {
+    ...original,
+    originalSlug: 'after',
+    revision: moved.data.revision,
+    content: 'Returning',
+  };
+  await interrupt('marker');
+  const current = files.get(index);
+  files.set(index, stale);
+  await assertPublication('before', 'Returning', false);
+  files.set(index, current);
+  await assertPublication('before', 'Returning', true);
+});
+
+for (const field of ['slug', 'revision']) {
+  test(`a staged move requires the source ${field} in the destination's index entry`, async () => {
+    await interrupt('marker');
+    const [post] = await data.getPostIndexInfo();
+    post.aliases[0][field] = 'different';
+    await writeContentJson(index, [post], files.get(index).revision);
+    await assertPublication('after', 'Updated', false);
   });
 }
 
