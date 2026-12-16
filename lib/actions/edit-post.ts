@@ -202,6 +202,7 @@ async function writeNewAddress(
 async function confirmSavedPost(
   input: IPostPayload,
   owner: PostMeta,
+  from?: PostAlias,
 ): Promise<ActionResult<IPostSaveResult>> {
   const file = await readPostFile(owner.slug);
   if (!file?.text) return conflict();
@@ -214,12 +215,16 @@ async function confirmSavedPost(
       tags: normalizeTags(input.tags),
       pinned: input.pinned === true || undefined,
       createdTime: withCreatedDate(post.createdTime, input.createdDate),
-      renamedFrom,
+      renamedFrom: renamedFrom && (from ?? renamedFrom),
     },
     input.content,
   );
-  if (file.text !== expected) return validationError(POST_SLUG_TAKEN_MESSAGE);
-  return { success: true, data: { post, revision: file.revision } };
+  if (file.text !== expected) return from ? conflict() : validationError(POST_SLUG_TAKEN_MESSAGE);
+  const { revision } =
+    from && renamedFrom
+      ? await writeMdx(CONTENT_KEYS.post(post.slug), post, input.content, file.revision)
+      : file;
+  return { success: true, data: { post, revision } };
 }
 
 export async function createPostAction(
@@ -266,13 +271,16 @@ async function recoverRenamedPost(
   posts: PostIndex,
   input: IUpdatePostInput,
 ): Promise<ActionResult<IPostSaveResult>> {
-  const owner = posts.find(item => item.slug === input.slug);
+  const owner = canonicalPostAt(posts, input.slug);
   const old = owner?.aliases?.find(alias => alias.slug === input.originalSlug);
   if (!owner || !old || old.revision !== input.revision) return notFoundError('Post not found');
-  // The index may have committed before the old key could be removed.
-  await retireAddress(input.originalSlug, old.revision);
-  revalidatePosts(input.originalSlug, input.slug);
-  return confirmSavedPost(input, owner);
+  try {
+    const confirmed = await confirmSavedPost(input, owner, old);
+    if (confirmed.success) await retireAddress(old.slug, old.revision);
+    return confirmed;
+  } finally {
+    revalidatePosts(owner.slug, ...(owner.aliases ?? []).map(alias => alias.slug));
+  }
 }
 
 async function publishNewAddress(
@@ -312,22 +320,19 @@ async function publishNewAddress(
     if (!posts.some(item => item.slug === post.slug)) {
       await retireAddress(post.slug, written.revision);
     }
-    revalidatePosts(post.slug);
     throw error;
-  }
-  try {
-    if (!from) return written;
-    const published = await writeMdx(
-      CONTENT_KEYS.post(post.slug),
-      post,
-      input.content,
-      written.revision,
-    );
-    await retireAddress(from.slug, from.revision);
-    return published;
   } finally {
     revalidatePosts(post.slug, ...(from ? [from.slug, ...aliases.map(alias => alias.slug)] : []));
   }
+  if (!from) return written;
+  const published = await writeMdx(
+    CONTENT_KEYS.post(post.slug),
+    post,
+    input.content,
+    written.revision,
+  );
+  await retireAddress(from.slug, from.revision);
+  return published;
 }
 
 async function readMatchingEdit(post: PostMeta, content: string): Promise<IPostSaveResult> {

@@ -46,12 +46,13 @@ const createPostFeedItems = async (
   const latestPosts = [...postList].sort(newestFirst(postList)).slice(0, FEED_POST_LIMIT);
 
   const items = await Promise.all(
-    latestPosts.map(async ({ slug, title, createdTime, tags }): Promise<IFeedItem | null> => {
-      const mdx = await getPostMDX(slug);
+    latestPosts.map(async (post): Promise<IFeedItem | null> => {
+      const mdx = await getPostMDX(post);
       if (!mdx) {
         return null;
       }
 
+      const { slug, title, createdTime, tags } = post;
       return {
         title,
         id: `${feedDomain}/posts/${slug}`,

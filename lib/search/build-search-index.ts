@@ -22,7 +22,7 @@ export async function buildSearchDocs(): Promise<SearchDoc[]> {
   // Metadata comes from the index; only the body needs the .mdx file, and each
   // one is a separately cached fetch.
   const posts = await Promise.all(
-    (postMetas ?? []).map(async meta => ({ meta, mdx: await getPostMDX(meta.slug) })),
+    (postMetas ?? []).map(async meta => ({ meta, mdx: await getPostMDX(meta) })),
   );
 
   for (const { meta, mdx } of posts) {

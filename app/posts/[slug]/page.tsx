@@ -6,6 +6,7 @@ import { MDX } from '@/components/mdx';
 import MotionWrapper from '@/components/motion-wrapper';
 import { getPostIndexInfo, getPostListInfo } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
+import { postAliasTarget } from '@/lib/data/post-rename';
 import { isStoredPostSlug, parsePostRoute } from '@/lib/post-slug';
 import { buildDescription, buildPageMetadata } from '@/lib/utils/seo';
 
@@ -31,10 +32,8 @@ async function getPost(segment: string) {
   if (!slug) notFound();
   const post = await getPostMDX(slug);
   if (!post) {
-    const posts = await getPostIndexInfo();
-    const owner = posts?.find(item => item.aliases?.some(alias => alias.slug === slug));
-    if (owner && owner.slug !== slug && isStoredPostSlug(owner.slug))
-      redirect(`/posts/${encodeURIComponent(owner.slug)}`);
+    const target = postAliasTarget(await getPostIndexInfo(), slug);
+    if (isStoredPostSlug(target)) redirect(`/posts/${encodeURIComponent(target)}`);
     notFound();
   }
   return post;
