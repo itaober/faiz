@@ -52,5 +52,5 @@ export function usePostEditorOptions(signedIn: boolean, editing: boolean, origin
     return latest?.takenSlugs.includes(slug) ?? false;
   };
 
-  return { tags, takenSlugs, isTakenBeforeUpload };
+  return { tags, isTakenBeforeUpload };
 }

@@ -20,7 +20,7 @@ import {
 } from '@/lib/data/posts-index';
 import dayjs, { formatTime } from '@/lib/dayjs';
 import { StorageError } from '@/lib/errors';
-import { isStoredPostSlug, isValidPostSlug } from '@/lib/post-slug';
+import { isStoredPostSlug, isValidPostSlug, POST_SLUG_TAKEN_MESSAGE } from '@/lib/post-slug';
 import { normalizePostTag } from '@/lib/post-tags';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { normalizeOptionalString, serializeMdx, writeMdx } from '@/lib/server/mdx-write';
@@ -218,7 +218,7 @@ async function confirmSavedPost(
     },
     input.content,
   );
-  if (file.text !== expected) return validationError('Post address already in use');
+  if (file.text !== expected) return validationError(POST_SLUG_TAKEN_MESSAGE);
   return { success: true, data: { post, revision: file.revision } };
 }
 
@@ -241,7 +241,7 @@ export async function createPostAction(
     const index = await readPostList();
     const owner = index.posts.find(post => ownsPostSlug(post, slug));
     if (owner?.slug === slug) return await confirmSavedPost(input, owner);
-    if (owner) return validationError('Post address already in use');
+    if (owner) return validationError(POST_SLUG_TAKEN_MESSAGE);
 
     const now = formatTime();
     const post: PostMeta = {
@@ -395,7 +395,7 @@ export async function updatePostAction(
 
     if (!existingPost) return await recoverRenamedPost(index.posts, input);
     if (index.posts.some(item => item !== existingPost && ownsPostSlug(item, slug))) {
-      return validationError('Post address already in use');
+      return validationError(POST_SLUG_TAKEN_MESSAGE);
     }
 
     const post: PostMeta = {

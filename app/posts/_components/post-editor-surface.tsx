@@ -30,6 +30,7 @@ import {
   isPostSlug,
   isValidPostSlug,
   MAX_POST_SLUG_LENGTH,
+  POST_SLUG_TAKEN_MESSAGE,
   suggestPostSlug,
 } from '@/lib/post-slug';
 import { unwrapActionResult } from '@/lib/types/action-result';
@@ -45,8 +46,6 @@ interface IPostEditorSurfaceProps {
   onExit: () => void;
 }
 
-const addressTakenMessage = 'URL already in use.';
-
 const formatPostDateInput = (value?: string) => {
   if (!value) {
     return formatTime().slice(0, 10);
@@ -54,23 +53,12 @@ const formatPostDateInput = (value?: string) => {
   return value.slice(0, 10);
 };
 
-function getPostAddress(
-  value: string,
-  saved: string | undefined,
-  focused: boolean,
-  takenSlugs: string[],
-) {
+function getPostAddress(value: string, saved: string | undefined, focused: boolean) {
   const slug = value === saved ? value : value.trim().toLowerCase();
   const valid = isValidPostSlug(slug, saved);
   const pendingHyphen = focused && slug.endsWith('-') && isPostSlug(`${slug}a`);
-  let hint: string | undefined;
-  if (slug && !pendingHyphen) {
-    if (!valid) {
-      hint = slug === 'new' ? 'This URL is reserved.' : 'Use a–z, 0–9 and single hyphens.';
-    } else if (takenSlugs.includes(slug)) {
-      hint = addressTakenMessage;
-    }
-  }
+  if (valid || !slug || pendingHyphen) return { slug, valid };
+  const hint = slug === 'new' ? 'This URL is reserved.' : 'Use a–z, 0–9 and single hyphens.';
   return { slug, valid, hint };
 }
 
@@ -123,7 +111,7 @@ export default function PostEditorSurface({
     slug,
     valid,
     hint: addressHint,
-  } = getPostAddress(address, post?.slug, Boolean(addressFocus), options.takenSlugs);
+  } = getPostAddress(address, post?.slug, Boolean(addressFocus));
   const isSaveDisabled = activity.busy || !valid || !title.trim() || !hasContent;
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
@@ -183,7 +171,7 @@ export default function PostEditorSurface({
           content: mdxContent,
           uploaded: uploadedImages.current,
           beforeUpload: async () => {
-            if (await options.isTakenBeforeUpload(slug)) throw new Error(addressTakenMessage);
+            if (await options.isTakenBeforeUpload(slug)) throw new Error(POST_SLUG_TAKEN_MESSAGE);
           },
           onProgress: (completed, total) => {
             if (completed === total) report(loading);

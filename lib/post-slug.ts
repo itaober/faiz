@@ -1,4 +1,5 @@
 export const MAX_POST_SLUG_LENGTH = 100;
+export const POST_SLUG_TAKEN_MESSAGE = 'URL already in use.';
 
 export const isPostSlug = (value: unknown): value is string =>
   typeof value === 'string' &&
