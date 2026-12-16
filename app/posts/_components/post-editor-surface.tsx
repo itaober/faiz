@@ -10,10 +10,12 @@ import type { ActionBarTool, EditViewMode } from '@/components/editing/action-ba
 import ConfirmDialog from '@/components/editing/confirm-dialog';
 import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
+import { TagPicker } from '@/components/editing/tag-picker';
 import TiptapEditor from '@/components/editing/tiptap-editor';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
+import { usePostEditorOptions } from '@/hooks/use-post-editor-options';
 import {
   createPostAction,
   deletePostAction,
@@ -43,11 +45,7 @@ interface IPostEditorSurfaceProps {
   onExit: () => void;
 }
 
-const parseTags = (value: string) =>
-  value
-    .split(',')
-    .map(tag => tag.trim())
-    .filter(Boolean);
+const addressTakenMessage = 'URL already in use.';
 
 const formatPostDateInput = (value?: string) => {
   if (!value) {
@@ -56,13 +54,24 @@ const formatPostDateInput = (value?: string) => {
   return value.slice(0, 10);
 };
 
-function getPostAddress(title: string, custom?: string, saved?: string) {
-  const value = custom ?? suggestPostSlug(title);
+function getPostAddress(
+  value: string,
+  saved: string | undefined,
+  focused: boolean,
+  takenSlugs: string[],
+) {
   const slug = value === saved ? value : value.trim().toLowerCase();
-  if (isValidPostSlug(slug, saved)) return { value, slug };
-  if (!slug) return { value, slug, error: 'Add a short URL.' };
-  const error = slug === 'new' ? 'This URL is reserved.' : 'Use a–z, 0–9 and single hyphens.';
-  return { value, slug, error };
+  const valid = isValidPostSlug(slug, saved);
+  const pendingHyphen = focused && slug.endsWith('-') && isPostSlug(`${slug}a`);
+  let hint: string | undefined;
+  if (slug && !pendingHyphen) {
+    if (!valid) {
+      hint = slug === 'new' ? 'This URL is reserved.' : 'Use a–z, 0–9 and single hyphens.';
+    } else if (takenSlugs.includes(slug)) {
+      hint = addressTakenMessage;
+    }
+  }
+  return { slug, valid, hint };
 }
 
 export default function PostEditorSurface({
@@ -91,9 +100,9 @@ export default function PostEditorSurface({
   } = useContentEditor();
   const [title, setTitle] = useState(post?.title ?? '');
   const [customSlug, setCustomSlug] = useState(post?.slug);
-  const [addressFocused, setAddressFocused] = useState(false);
+  const [addressFocus, setAddressFocus] = useState<'pointer' | 'keyboard'>();
   const addressHintId = useId();
-  const [tags, setTags] = useState(post?.tags.join(', ') ?? '');
+  const [tags, setTags] = useState(post?.tags ?? []);
   const [pinned, setPinned] = useState(Boolean(post?.pinned));
   const [createdDate, setCreatedDate] = useState(formatPostDateInput(post?.createdTime));
   // Checkboxes (<TodoList>/<CheckboxRoot>) edit as markdown task lists, like pages.
@@ -107,11 +116,15 @@ export default function PostEditorSurface({
   const uploadedImages = useRef(new Map<string, Blob>());
   const postDateInputRef = useRef<HTMLInputElement>(null);
 
-  const { value: address, slug, error: slugError } = getPostAddress(title, customSlug, post?.slug);
-  const pendingHyphen = addressFocused && slug.endsWith('-') && isPostSlug(`${slug}a`);
-  const addressHint = (title.trim() || address) && !pendingHyphen ? slugError : undefined;
-  const isSaveDisabled = activity.busy || Boolean(slugError) || !title.trim() || !hasContent;
   const isPreview = mode === 'preview';
+  const options = usePostEditorOptions(isSignedIn, !isPreview, post?.slug);
+  const address = customSlug ?? suggestPostSlug(title);
+  const {
+    slug,
+    valid,
+    hint: addressHint,
+  } = getPostAddress(address, post?.slug, Boolean(addressFocus), options.takenSlugs);
+  const isSaveDisabled = activity.busy || !valid || !title.trim() || !hasContent;
   // Pin is editable in preview mode, so the bar must allow saving when it differs
   // from the saved value — otherwise toggling pin has no persistable effect.
   const pinDirty = pinned !== Boolean(post?.pinned);
@@ -136,7 +149,7 @@ export default function PostEditorSurface({
   };
 
   const changeMode = (next: EditViewMode) => {
-    setAddressFocused(false);
+    setAddressFocus(undefined);
     if (next === 'markdown') changeMarkdown(readContent.current());
     setMode(next);
   };
@@ -169,6 +182,9 @@ export default function PostEditorSurface({
           images: stagedImages,
           content: mdxContent,
           uploaded: uploadedImages.current,
+          beforeUpload: async () => {
+            if (await options.isTakenBeforeUpload(slug)) throw new Error(addressTakenMessage);
+          },
           onProgress: (completed, total) => {
             if (completed === total) report(loading);
             else
@@ -179,7 +195,7 @@ export default function PostEditorSurface({
         const payload = {
           title,
           slug,
-          tags: parseTags(tags),
+          tags,
           pinned,
           createdDate,
           content: mdxContent,
@@ -218,8 +234,6 @@ export default function PostEditorSurface({
     });
   };
 
-  const tagsWidth = `${Math.min(Math.max(tags.length || 4, 4), 32)}ch`;
-
   const editableMeta = (
     <div className="relative flex h-6 w-full min-w-0 items-center gap-1.5 sm:gap-2">
       <div className="flex shrink-0 items-center gap-1">
@@ -248,25 +262,14 @@ export default function PostEditorSurface({
         </span>
       </div>
       <span>·</span>
-      <input
-        name="post-tags-inline"
-        aria-label="Post tags"
-        value={tags}
-        readOnly={isSubmitting}
-        onChange={event => setTags(event.target.value)}
-        placeholder="tags"
-        style={{ width: tagsWidth }}
-        className={cn(
-          'focus-ring border-border placeholder:text-muted-foreground/70 h-6 max-w-[24%] min-w-14 truncate rounded-md border bg-transparent px-1.5 py-0.5 text-xs font-medium outline-none transition-colors focus:text-clip sm:max-w-[18rem] sm:px-2',
-          tags.trim()
-            ? 'text-muted-foreground hover:bg-muted/65 hover:text-foreground focus:text-foreground'
-            : 'text-muted-foreground/70 focus:text-foreground',
-        )}
-      />
+      <TagPicker value={tags} options={options.tags} onChange={setTags} disabled={isSubmitting} />
       <span aria-hidden="true" className="hidden sm:inline">
         ·
       </span>
-      <label className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full max-sm:mt-1 sm:relative">
+      <label
+        onPointerDown={() => setAddressFocus('pointer')}
+        className="flex h-6 min-w-0 flex-1 items-center text-sm max-sm:absolute max-sm:inset-x-0 max-sm:top-full max-sm:mt-1 sm:relative"
+      >
         <span className="hidden sm:inline">/posts/</span>
         <Link2Icon className="mr-1 size-3.5 shrink-0 sm:hidden" />
         <input
@@ -285,13 +288,16 @@ export default function PostEditorSurface({
           title={addressHint ?? `/posts/${slug}`}
           aria-invalid={Boolean(addressHint)}
           aria-describedby={addressHint ? addressHintId : undefined}
-          onFocus={() => setAddressFocused(true)}
+          onFocus={() => setAddressFocus(current => current ?? 'keyboard')}
           onChange={event => setCustomSlug(event.target.value)}
           onBlur={() => {
-            setAddressFocused(false);
+            setAddressFocus(undefined);
             if (customSlug !== undefined) setCustomSlug(slug || post?.slug);
           }}
-          className="focus-ring placeholder:text-muted-foreground/70 min-w-0 flex-1 truncate rounded-sm bg-transparent outline-none transition-colors hover:text-foreground focus:text-foreground focus:text-clip"
+          className={cn(
+            'placeholder:text-muted-foreground/70 min-w-0 flex-1 truncate bg-transparent outline-none transition-colors hover:text-foreground focus:text-foreground focus:text-clip',
+            addressFocus === 'keyboard' && 'focus:shadow-[inset_0_-1px_var(--muted-foreground)]',
+          )}
         />
         <span
           id={addressHintId}
@@ -361,7 +367,7 @@ export default function PostEditorSurface({
           />
         }
         {...(isPreview
-          ? { createdTime: createdDate, updatedTime: post?.updatedTime, tags: parseTags(tags) }
+          ? { createdTime: createdDate, updatedTime: post?.updatedTime, tags }
           : { metaNode: editableMeta })}
       />
 

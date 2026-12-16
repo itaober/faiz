@@ -9,6 +9,7 @@ export interface ImageUploadInput {
   content?: string;
   images: UploadImage[];
   uploaded?: Map<string, Blob>;
+  beforeUpload?: () => Promise<void>;
   onProgress?: (completed: number, total: number) => void;
 }
 
@@ -81,7 +82,7 @@ async function putWithRetry(
 }
 
 export async function uploadImages(
-  { content, images, uploaded = new Map(), onProgress }: ImageUploadInput,
+  { content, images, uploaded = new Map(), beforeUpload, onProgress }: ImageUploadInput,
   sign: SignImages,
 ) {
   const referenced = new Map<string, UploadImage>();
@@ -91,6 +92,7 @@ export async function uploadImages(
   const total = referenced.size;
   if (!total) return;
   const pending = [...referenced.values()].filter(image => uploaded.get(image.key) !== image.blob);
+  if (pending.length && beforeUpload) await beforeUpload();
   let completed = total - pending.length;
   onProgress?.(completed, total);
 

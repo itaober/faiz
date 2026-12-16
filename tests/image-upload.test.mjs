@@ -45,11 +45,13 @@ function image(n) {
 test('signs 16 images together and starts at most three uploads at a time', async t => {
   const { batches, requests, sign } = uploads(t);
   const images = Array.from({ length: 17 }, (_, index) => image(index));
+  const beforeUpload = t.mock.fn();
   const progress = [];
   const task = uploadImages(
     {
       images: [...images, images[0], image('removed')],
       content: images.map(item => item.key).join('\n'),
+      beforeUpload,
       onProgress: (done, total) => progress.push([done, total]),
     },
     sign,
@@ -63,6 +65,7 @@ test('signs 16 images together and starts at most three uploads at a time', asyn
     finished += active.length;
   }
   await task;
+  assert.equal(beforeUpload.mock.callCount(), 1);
   assert.deepEqual(
     batches.map(batch => batch.length),
     [16, 1],
@@ -71,6 +74,31 @@ test('signs 16 images together and starts at most three uploads at a time', asyn
     progress,
     Array.from({ length: 18 }, (_, index) => [index, 17]),
   );
+});
+
+test('only pending replacements run the check and a rejection stops signing', async t => {
+  const saved = image(1);
+  const replacement = image(1);
+  const removed = image(2);
+  const uploaded = new Map([[saved.key, saved.blob]]);
+  const beforeUpload = t.mock.fn(async () => {
+    throw new Error('Upload blocked');
+  });
+  const sign = t.mock.fn(async () => {
+    throw new Error('Unexpected signing');
+  });
+  const input = { content: saved.key, uploaded, beforeUpload };
+  await uploadImages({ ...input, images: [removed] }, sign);
+  await uploadImages({ ...input, images: [replacement, saved] }, sign);
+  assert.equal(beforeUpload.mock.callCount(), 0);
+
+  await assert.rejects(
+    uploadImages({ ...input, images: [saved, replacement] }, sign),
+    /Upload blocked/,
+  );
+  assert.equal(beforeUpload.mock.callCount(), 1);
+  assert.equal(sign.mock.callCount(), 0);
+  assert.equal(uploaded.get(saved.key), saved.blob);
 });
 
 test('permanent failure drains active uploads and a retry reuses only matching blobs', async t => {

@@ -21,6 +21,7 @@ import {
 import dayjs, { formatTime } from '@/lib/dayjs';
 import { StorageError } from '@/lib/errors';
 import { isStoredPostSlug, isValidPostSlug } from '@/lib/post-slug';
+import { normalizePostTag } from '@/lib/post-tags';
 import { requireEditSession } from '@/lib/server/edit-session';
 import { normalizeOptionalString, serializeMdx, writeMdx } from '@/lib/server/mdx-write';
 import {
@@ -73,9 +74,8 @@ const normalizeTags = (tags: unknown) =>
     new Set(
       (Array.isArray(tags) ? tags : [])
         .filter((tag): tag is string => typeof tag === 'string')
-        .map(tag => tag.trim())
-        .filter(Boolean)
-        .map(tag => tag.replace(/\s+/g, '-')),
+        .map(normalizePostTag)
+        .filter(Boolean),
     ),
   );
 
