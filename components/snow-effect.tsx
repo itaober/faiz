@@ -3,7 +3,7 @@
 import { useTheme } from 'next-themes';
 import { useEffect, useRef } from 'react';
 
-import { useIsMobile } from '@/hooks/use-is-mobile';
+import { isMobileViewport, useIsMobile } from '@/hooks/use-is-mobile';
 import { DEFAULT_SNOW_CONFIG, SNOW_DENSITY } from '@/lib/snow/constants';
 import { SnowEngine } from '@/lib/snow/snow-engine';
 
@@ -26,7 +26,11 @@ export function SnowEffect({
   useEffect(() => {
     if (!canvasRef.current || !enabled) return;
 
-    if (isMobile && resolvedTheme === 'light') {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // useIsMobile starts out false; without the sync check, phones in light
+    // mode flash one frame of snow on load.
+    const isPhone = isMobile || isMobileViewport();
+    if (prefersReducedMotion || (isPhone && resolvedTheme === 'light')) {
       engineRef.current?.stop();
       return;
     }
@@ -79,7 +83,7 @@ export function SnowEffect({
     };
   }, [enabled, density, resolvedTheme, isMobile]);
 
-  if (!enabled || (isMobile && resolvedTheme === 'light')) return null;
+  if (!enabled) return null;
 
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: decorative overlay, pointer-events-none and never focused

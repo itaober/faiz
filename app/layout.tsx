@@ -12,6 +12,7 @@ import { MotionProvider } from '@/components/motion-provider';
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration';
 import { ThemeScript } from '@/components/theme-script';
 import { ThemeSync } from '@/components/theme-sync';
+import { WinterSnow } from '@/components/winter-snow';
 import { ASSETS_ORIGIN, resolveAssetSrc } from '@/lib/assets';
 import { getMetaInfo } from '@/lib/data/data';
 import { buildDescription, RSS_ALTERNATE_TYPES } from '@/lib/utils/seo';
@@ -140,6 +141,7 @@ export default function RootLayout({
         <MotionProvider>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
             <ThemeSync />
+            <WinterSnow />
             <EditModeProvider>
               <EditDockProvider>
                 <Header />
