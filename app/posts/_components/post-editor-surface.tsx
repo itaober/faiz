@@ -12,6 +12,7 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import { TagPicker } from '@/components/editing/tag-picker';
 import TiptapEditor from '@/components/editing/tiptap-editor';
+import TitleField from '@/components/editing/title-field';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
@@ -349,18 +350,13 @@ export default function PostEditorSurface({
         className="[&_h1]:min-w-0 [&_h1]:flex-1"
         title={title || 'Post title'}
         titleNode={
-          <input
+          <TitleField
             name="post-title"
-            aria-label="Post title"
+            label="Post title"
             value={title}
+            onChange={setTitle}
             readOnly={isPreview || isSubmitting}
-            onChange={event => setTitle(event.target.value)}
-            onClick={event => event.stopPropagation()}
-            placeholder="Post title"
-            className={cn(
-              'placeholder:text-muted-foreground w-full min-w-0 bg-transparent font-[inherit] leading-[inherit] tracking-[inherit] text-[inherit] outline-none select-text',
-              isPreview && 'cursor-default',
-            )}
+            isPreview={isPreview}
           />
         }
         {...(isPreview

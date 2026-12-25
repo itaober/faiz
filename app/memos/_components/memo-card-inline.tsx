@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useEditMode } from '@/components/edit-mode-context';
 import EditHandle from '@/components/editing/edit-handle';
 import { useMounted } from '@/hooks/use-mounted';
+import { callKeyboard } from '@/lib/call-keyboard';
 import type { Memo } from '@/lib/data/memos';
 
 import { useMemosContext } from '../_context/memos-context-value';
@@ -29,6 +30,7 @@ export default function MemoCardInline({ memo, children }: IMemoCardInlineProps)
     memoEditorPreloader.preload().catch(() => undefined);
   }, []);
   const openEditor = useCallback(() => {
+    callKeyboard();
     memoEditorPreloader
       .openAfterPreload(() => setEditingId(memo.id))
       .catch(() => toast.error('Failed to open editor'));

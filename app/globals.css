@@ -36,6 +36,8 @@
   --fz-dur-normal: 160ms;
   --fz-dur-slow: 260ms;
   --fz-dur-morph: 400ms;
+  /* Close to how iOS moves its own keyboard. */
+  --fz-dur-keyboard: 380ms;
 
   --fz-radius-xs: 4px;
   --fz-radius-sm: 6px;
@@ -378,15 +380,27 @@ button {
   .fz-edit-dock > * {
     pointer-events: auto;
   }
+  /* The formatting pill takes that corner. */
+  body:has(.fz-format-pill) [aria-label='Scroll to top'] {
+    visibility: hidden;
+  }
+
   /* Mobile formatting pill — same look as the action bar, raised above the
      keyboard; cross-fades in place with the action pill (one morphing bar).
      Compound selector so its symmetric padding beats the bar's text inset. */
   .fz-actionbar.fz-format-pill {
     position: fixed;
+    bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) - var(--fz-keyboard-pan, 0px));
     left: 50%;
     z-index: 40;
     padding-left: 5px;
     max-width: calc(100vw - 1.25rem);
+    /* Up on the keyboard there is no home indicator to clear, so that part of the gap goes. */
+    translate: 0 min(0px, max(0px, env(safe-area-inset-bottom) - 1.25rem) - var(--fz-keyboard, 0px));
+    transition: translate var(--fz-dur-keyboard) var(--ease-drawer);
+    @starting-style {
+      translate: 0 0;
+    }
   }
   .fz-actionbar {
     display: inline-flex;
@@ -640,8 +654,9 @@ button {
   .fz-sheet-overlay {
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 1rem 1rem calc(1rem + var(--fz-keyboard, 0px));
     background: var(--scrim);
+    transition: padding-bottom var(--fz-dur-keyboard) var(--ease-drawer);
   }
   .fz-sheet {
     width: 100%;
@@ -896,13 +911,11 @@ button {
     z-index: 50;
     display: flex;
     flex-direction: column;
-    /* Fixed height so the sheet doesn't grow as results come in. Not min/max-
-       locked: vaul's `fixed` mode shrinks this height to sit above the keyboard,
-       which a min-height would otherwise block. */
+    /* Fixed height so the sheet doesn't grow as results come in. */
     height: 85dvh;
     /* Docked to the bottom edge, so the last result would otherwise sit under
-       the home indicator. */
-    padding-bottom: env(safe-area-inset-bottom);
+       the home indicator, or the keyboard. */
+    padding-bottom: max(env(safe-area-inset-bottom), var(--fz-keyboard, 0px));
     background: var(--surface);
     border: 1px solid var(--border);
     border-bottom: none;
@@ -913,7 +926,7 @@ button {
   }
   .fz-search-drawer .fz-search-results {
     flex: 1;
-    min-height: 220px;
+    min-height: 0;
     max-height: none;
   }
 
@@ -976,6 +989,16 @@ button {
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .fz-sidepanel-foot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 1rem calc(0.75rem + max(env(safe-area-inset-bottom), var(--fz-keyboard, 0px)));
+    transition: padding-bottom var(--fz-dur-keyboard) var(--ease-drawer);
   }
   .fz-field-col {
     display: grid;

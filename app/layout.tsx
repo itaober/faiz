@@ -48,8 +48,8 @@ const geistMono = Geist_Mono({
 
 // Android Chrome 108+ / Firefox 132+: shrink the layout viewport when the soft
 // keyboard opens so fixed panels (drawers, edit dock) dock above it instead of
-// being covered. iOS ignores interactive-widget; vaul + the tiptap toolbar's
-// visualViewport tracking cover that path.
+// being covered. iOS goes its own way, in hooks/use-ios-keyboard.ts: Safari only
+// knows interactive-widget from 27.3 on.
 export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
   // Lets the page paint into the display cutout, and — the reason it is here —

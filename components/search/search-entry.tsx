@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 
+import { callKeyboard } from '@/lib/call-keyboard';
 import { ANIMATION } from '@/lib/constants/animation';
 
 // Palette (+ MiniSearch) is a separate chunk, loaded only when search opens —
@@ -31,7 +32,10 @@ export default function SearchEntry() {
     <>
       <motion.button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          callKeyboard();
+          setOpen(true);
+        }}
         className="focus-ring icon-button hover:bg-muted/70 size-7 text-current"
         aria-label="Search"
         whileHover={{ scale: 1.04 }}

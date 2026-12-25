@@ -7,6 +7,7 @@ import type { EditViewMode } from '@/components/editing/action-bar';
 import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 import TiptapEditor from '@/components/editing/tiptap-editor';
+import TitleField from '@/components/editing/title-field';
 import { uploadStagedEditorImages } from '@/components/editing/upload-staged-editor-images';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
@@ -14,7 +15,6 @@ import { type IPageSaveResult, updatePageAction } from '@/lib/actions/edit-page'
 import type { EditablePage } from '@/lib/content-editing-validation';
 import { markdownTodoListsToMdx, mdxToEditorMarkdown } from '@/lib/mdx-editing';
 import { unwrapActionResult } from '@/lib/types/action-result';
-import { cn } from '@/lib/utils';
 import { mergeByKey, type StagedEditorImage } from '@/lib/utils/editor-image';
 
 import PostTitle from './post-title';
@@ -90,20 +90,16 @@ export default function PageMdxEditorSurface({
   return (
     <>
       <PostTitle
+        className="[&_h1]:min-w-0 [&_h1]:flex-1"
         title={draftTitle}
         titleNode={
-          <input
+          <TitleField
             name={`${page}-title`}
-            aria-label="Page title"
+            label="Page title"
             value={draftTitle}
+            onChange={setDraftTitle}
             readOnly={readOnlyTitle}
-            onChange={event => setDraftTitle(event.target.value)}
-            onClick={event => event.stopPropagation()}
-            placeholder="Page title"
-            className={cn(
-              'placeholder:text-muted-foreground w-full min-w-0 bg-transparent font-[inherit] leading-[inherit] tracking-[inherit] text-[inherit] outline-none select-text',
-              readOnlyTitle && 'cursor-default',
-            )}
+            isPreview={readOnlyTitle}
           />
         }
       />

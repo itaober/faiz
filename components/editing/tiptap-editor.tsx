@@ -24,8 +24,10 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
+import { TOOLBAR_CLEARANCE, useIOSKeyboard, writeIn } from '@/hooks/use-ios-keyboard';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import { isSaveShortcut } from '@/hooks/use-save-shortcut';
+import { isIOS, isKeyboardHolder } from '@/lib/call-keyboard';
 import { getLinkCardTarget } from '@/lib/link-card';
 import { parsePostBlock } from '@/lib/mdx-block';
 import { mdxImagesToMarkdown } from '@/lib/post-images';
@@ -66,6 +68,12 @@ import { bindPostPhotoDrag, photoDropPosition } from './tiptap/post-photo-drag';
 
 const PostMdxBlock = MdxBlock.extend({ parseMarkdown: parsePostBlock });
 const MAX_IMAGES_PER_BATCH = 20;
+// ProseMirror scrolls the caret clear of these edges; the pill floats over the bottom one.
+const CARET_EDGES = { top: 5, right: 0, bottom: TOOLBAR_CLEARANCE, left: 0 };
+
+function moveCaretToEnd({ state, view }: Editor) {
+  view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
+}
 
 function selectImageBatch(files: File[], isPost: boolean) {
   const valid = files.filter(file => {
@@ -141,8 +149,8 @@ export default function TiptapEditor({
   const pending = useRef(0);
   const isMobile = useIsMobile();
   const setMobileEditing = useSetMobileEditing();
+  useIOSKeyboard();
   const [isFocused, setIsFocused] = useState(false);
-  const [keyboardBottom, setKeyboardBottom] = useState(0);
   const fileInputId = useId();
   const galleryInputId = useId();
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
@@ -332,6 +340,7 @@ export default function TiptapEditor({
   const editorProps = useMemo<EditorProps>(
     () => ({
       attributes: { class: 'tiptap focus:outline-none' },
+      ...(isMobile && { scrollMargin: CARET_EDGES, scrollThreshold: CARET_EDGES }),
       handleKeyDown: (_view, event) => isSaveShortcut(event),
       handlePaste: (_view, event) => {
         const pasted = Array.from(event.clipboardData?.files ?? []);
@@ -367,7 +376,7 @@ export default function TiptapEditor({
         return false;
       },
     }),
-    [isPost, insertUploadedImages],
+    [isPost, insertUploadedImages, isMobile],
   );
 
   const editor = useEditor({
@@ -402,16 +411,20 @@ export default function TiptapEditor({
 
   useEffect(() => {
     editorRef.current = editor;
+    const active = document.activeElement;
+    const holdsKeyboard = isKeyboardHolder(active);
+    // The button that opened this editor may still have the focus; a field someone types in keeps it.
+    const isTaken = !holdsKeyboard && active?.matches('input, textarea, [contenteditable="true"]');
     if (
       autoFocus &&
       surfaceReady &&
       editor?.isEditable &&
       surfaceRef.current?.contains(editor.view.dom) &&
-      document.activeElement === document.body
+      !isTaken
     ) {
-      const { view, state } = editor;
-      view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
-      view.focus();
+      moveCaretToEnd(editor);
+      if (holdsKeyboard) writeIn(editor.view.dom);
+      else editor.view.focus();
     }
   }, [editor, autoFocus, surfaceReady]);
 
@@ -445,25 +458,6 @@ export default function TiptapEditor({
       openFilePicker();
     }
   }, [imageUploadRequestId, openFilePicker]);
-
-  // Track the keyboard inset so the formatting toolbar can dock above it.
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) {
-      return;
-    }
-    const update = () => {
-      const inset = window.innerHeight - (viewport.height + viewport.offsetTop);
-      setKeyboardBottom(Math.max(0, Math.round(inset)));
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    return () => {
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-    };
-  }, []);
 
   // While the formatting pill is up on mobile, tell the dock to yield its slot so
   // the two pills cross-fade in place instead of overlapping. A selected card
@@ -516,7 +510,12 @@ export default function TiptapEditor({
     // Use 'end' only for fresh drafts (autoFocus); otherwise keep the position
     // (no scroll jump on long documents).
     if (mode === 'wysiwyg' && previousMode !== 'wysiwyg') {
-      editor.commands.focus(autoFocus ? 'end' : undefined);
+      if (isIOS()) {
+        if (autoFocus) moveCaretToEnd(editor);
+        writeIn(editor.view.dom);
+      } else {
+        editor.commands.focus(autoFocus ? 'end' : undefined);
+      }
     }
   }, [editor, mode, autoFocus, readOnly]);
 
@@ -555,7 +554,8 @@ export default function TiptapEditor({
                 return;
               }
               if (mode === 'wysiwyg' && !editor.isFocused) {
-                editor.commands.focus('end');
+                moveCaretToEnd(editor);
+                writeIn(editor.view.dom);
               }
             }}
           >
@@ -571,7 +571,6 @@ export default function TiptapEditor({
                 editor={editor}
                 state={toolbar}
                 onImage={openFilePicker}
-                bottom={keyboardBottom}
               />
             ) : null}
           </AnimatePresence>
