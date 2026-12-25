@@ -10,7 +10,7 @@ import {
 import type MiniSearch from 'minisearch';
 import { motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 
 import Overlay from '@/components/overlay';
@@ -192,6 +192,8 @@ const renderSubLine = (hit: SearchHit, query: string): ReactNode => {
   return excerpt ? highlight(excerpt, query) : null;
 };
 
+const isSearchEntry = () => Boolean(window.history.state?.search);
+
 interface ISearchCommandProps {
   onClose: () => void;
 }
@@ -199,10 +201,8 @@ interface ISearchCommandProps {
 export default function SearchCommand({ onClose }: ISearchCommandProps) {
   const router = useRouter();
   const [isMobile, setIsMobile] = useState<boolean>(isMobileViewport);
-  const [drawerOpen, setDrawerOpen] = useState(true);
-  // Desktop mirror of the vaul pattern: closing plays the exit animation first,
-  // then onClose unmounts the palette (via Overlay's onExitComplete).
-  const [panelOpen, setPanelOpen] = useState(true);
+  // Closing plays the exit animation first, then onClose unmounts the palette.
+  const [open, setOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [ready, setReady] = useState(index != null);
   const [failed, setFailed] = useState(false);
@@ -242,22 +242,37 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
     };
   }, []);
 
+  // Back closes search rather than leave the page, so search takes a history entry of its own.
+  useEffect(() => {
+    if (!isSearchEntry()) {
+      window.history.pushState({ search: true }, '');
+    }
+    const onPopState = () => setOpen(false);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    if (isSearchEntry()) {
+      // back() takes effect later; unmarked, a second close before then cannot leave the page.
+      window.history.replaceState(null, '');
+      window.history.back();
+    }
+  }, []);
+
   // ⌘K while open closes through the same animated path as Esc/backdrop.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         event.stopPropagation();
-        if (isMobile) {
-          setDrawerOpen(false);
-        } else {
-          setPanelOpen(false);
-        }
+        close();
       }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [isMobile]);
+  }, [close]);
 
   // Derived during render rather than via effect+state: searching the in-memory
   // index is instant, so an extra render per keystroke is wasteful. `ready` is in
@@ -327,15 +342,21 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
     } else if (hit.type === 'record') {
       url = `${hit.url}&focus=${encodeURIComponent(hit.id)}`;
     }
-    router.push(url);
-    if (isMobile) {
-      setDrawerOpen(false);
+    // The result takes the place of search, so back from it returns to the page searched from.
+    if (isSearchEntry()) {
+      router.replace(url);
     } else {
-      setPanelOpen(false);
+      router.push(url);
     }
+    setOpen(false);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    // These keys pick a word while an input method is composing. Safari ends the composition before
+    // it sends the Enter, which only keyCode still gives away.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActive(current => Math.min(current + 1, visible.length - 1));
@@ -477,19 +498,19 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
   if (isMobile) {
     return (
       <Drawer.Root
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        onAnimationEnd={open => {
-          if (!open) {
-            onClose();
-          }
-        }}
+        open={open}
+        onOpenChange={next => !next && close()}
         repositionInputs={false}
         autoFocus
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fz-search-drawer-overlay" />
-          <Drawer.Content className="fz-search-drawer" aria-describedby={undefined}>
+          <Drawer.Content
+            className="fz-search-drawer"
+            aria-describedby={undefined}
+            // Not the Root's own onAnimationEnd, which vaul skips unless it closed the drawer itself.
+            onAnimationEnd={() => !open && onClose()}
+          >
             <Drawer.Title className="sr-only">Search</Drawer.Title>
             <Drawer.Handle className="mt-2.5 mb-1" />
             {body}
@@ -501,8 +522,8 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
 
   return (
     <Overlay
-      open={panelOpen}
-      onClose={() => setPanelOpen(false)}
+      open={open}
+      onClose={close}
       onExitComplete={onClose}
       ariaLabel="Search"
       className="fz-search-overlay"
