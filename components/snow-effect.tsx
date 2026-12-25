@@ -24,7 +24,7 @@ export function SnowEffect({
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (!canvasRef.current || !enabled) return;
+    if (!enabled || !canvasRef.current?.getContext('2d')) return;
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // useIsMobile starts out false; without the sync check, phones in light
