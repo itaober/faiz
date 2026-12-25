@@ -49,6 +49,8 @@ export const StagedImage = Image.extend({
 
 export const PostImage = StagedImage.extend({ ...postImageConfig, draggable: false });
 
+const SLASH_MAX_HEIGHT = 288;
+
 const buildSlashItems = (onImage: () => void, onImageGallery?: () => void): SlashItem[] => [
   {
     id: 'heading',
@@ -176,13 +178,23 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
             if (!rect) {
               return;
             }
-            const menuHeight = element.offsetHeight;
+            // The visual viewport, as iOS lays its keyboard over the page without resizing it.
+            const view = window.visualViewport;
+            const viewTop = view?.offsetTop ?? 0;
+            const viewBottom = viewTop + (view?.height ?? window.innerHeight);
+            const above = rect.top - 6;
             const below = rect.bottom + 6;
-            const above = rect.top - menuHeight - 6;
-            const top = below + menuHeight > window.innerHeight && above > 8 ? above : below;
+            const roomAbove = above - viewTop - 8;
+            const roomBelow = viewBottom - below - 8;
+            const flip = roomBelow < Math.min(SLASH_MAX_HEIGHT, roomAbove);
             const left = Math.min(Math.round(rect.left), window.innerWidth - 212);
             element.style.left = `${Math.max(8, left)}px`;
-            element.style.top = `${Math.round(top)}px`;
+            element.style.top = flip ? 'auto' : `${Math.round(below)}px`;
+            element.style.bottom = flip ? `${Math.round(window.innerHeight - above)}px` : 'auto';
+            element.style.setProperty(
+              '--fz-slash-height',
+              `${Math.min(SLASH_MAX_HEIGHT, flip ? roomAbove : roomBelow)}px`,
+            );
           };
 
           return {

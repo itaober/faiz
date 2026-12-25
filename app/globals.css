@@ -554,9 +554,11 @@ html {
     position: absolute;
     inset: -8px -2px;
   }
-  .fz-iconbtn:hover {
-    background: var(--muted);
-    color: var(--foreground);
+  @media (hover: hover) {
+    .fz-iconbtn:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
   }
   .fz-iconbtn:not(:disabled):active {
     transform: scale(0.96);
@@ -573,9 +575,11 @@ html {
     background: var(--foreground);
     color: var(--background);
   }
-  .fz-iconbtn-accent:hover {
-    background: color-mix(in oklch, var(--foreground) 88%, var(--background));
-    color: var(--background);
+  @media (hover: hover) {
+    .fz-iconbtn-accent:hover {
+      background: color-mix(in oklch, var(--foreground) 88%, var(--background));
+      color: var(--background);
+    }
   }
   .fz-iconbtn-accent:disabled {
     background: var(--muted);
@@ -585,9 +589,11 @@ html {
   .fz-iconbtn-danger {
     color: var(--danger);
   }
-  .fz-iconbtn-danger:hover {
-    background: var(--danger-soft);
-    color: var(--danger);
+  @media (hover: hover) {
+    .fz-iconbtn-danger:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
   }
   .fz-btn {
     display: inline-flex;
@@ -613,9 +619,11 @@ html {
     color: var(--muted-foreground);
     background: transparent;
   }
-  .fz-btn-ghost:not(:disabled):hover {
-    background: var(--muted);
-    color: var(--foreground);
+  @media (hover: hover) {
+    .fz-btn-ghost:not(:disabled):hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
   }
   .fz-btn-ghost:disabled {
     cursor: not-allowed;
@@ -624,8 +632,10 @@ html {
     color: var(--background);
     background: var(--foreground);
   }
-  .fz-btn-primary:hover {
-    background: color-mix(in oklch, var(--foreground) 88%, var(--background));
+  @media (hover: hover) {
+    .fz-btn-primary:hover {
+      background: color-mix(in oklch, var(--foreground) 88%, var(--background));
+    }
   }
   .fz-btn-primary:disabled {
     background: var(--muted);
@@ -636,8 +646,10 @@ html {
     color: var(--danger);
     background: var(--danger-soft);
   }
-  .fz-btn-danger:not(:disabled):hover {
-    background: color-mix(in oklch, var(--danger) 14%, var(--danger-soft));
+  @media (hover: hover) {
+    .fz-btn-danger:not(:disabled):hover {
+      background: color-mix(in oklch, var(--danger) 14%, var(--danger-soft));
+    }
   }
   /* Stays red while it works, unlike primary's muted disabled look. */
   .fz-btn-danger:disabled {
@@ -679,8 +691,9 @@ html {
     border: 1px solid var(--border);
     border-radius: var(--fz-radius-md);
     box-shadow: var(--fz-shadow-lg);
-    max-height: 18rem;
+    max-height: var(--fz-slash-height);
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .fz-slash-label {
     font-size: 10px;
@@ -848,6 +861,7 @@ html {
     flex-direction: column;
     width: 100%;
     max-width: 560px;
+    max-height: 100%;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--fz-radius-xl);
@@ -894,6 +908,15 @@ html {
     max-height: 50vh;
     overflow-y: auto;
     padding: 6px;
+  }
+  /* A phone on its side. */
+  @media (height < 32rem) {
+    .fz-search-overlay {
+      padding-top: 16px;
+    }
+    .fz-search-results {
+      min-height: 0;
+    }
   }
   .fz-search-group-header {
     padding: 6px 10px 2px;
@@ -1463,8 +1486,9 @@ html {
  * Unlayered on purpose: the fields carry `text-[13px]` utilities, which would
  * otherwise win. `max(16px, 1em)` only lifts the small ones — inherit-sized
  * fields (post/page titles inside their heading) keep the heading's size.
+ * Asked of the pointer too, since a phone on its side is wider than 767px.
  */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   input:not([type='file'], [type='checkbox']),
   textarea {
     font-size: max(16px, 1em);

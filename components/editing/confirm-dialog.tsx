@@ -4,6 +4,8 @@ import { useEffect, useId, useRef } from 'react';
 
 import Overlay from '@/components/overlay';
 
+const STRAY_TAP_MS = 450;
+
 interface IConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -23,6 +25,7 @@ export default function ConfirmDialog({
   onConfirm,
 }: IConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const openedAt = useRef(0);
   const descriptionId = useId();
 
   // Focus starts on Cancel, the safe default when Enter is pressed by habit. Deferred like the
@@ -31,6 +34,7 @@ export default function ConfirmDialog({
     if (!open) {
       return;
     }
+    openedAt.current = performance.now();
     const id = window.setTimeout(() => cancelRef.current?.focus(), 30);
     return () => window.clearTimeout(id);
   }, [open]);
@@ -67,7 +71,13 @@ export default function ConfirmDialog({
           <button
             type="button"
             className="fz-btn fz-btn-danger"
-            onClick={onConfirm}
+            onClick={event => {
+              // On a phone this comes up under the finger, where the second tap of a double tap lands.
+              // A key press has no detail.
+              const isTap = event.detail > 0;
+              if (isTap && performance.now() - openedAt.current < STRAY_TAP_MS) return;
+              onConfirm();
+            }}
             disabled={isLoading}
           >
             {isLoading ? 'Deleting...' : 'Delete'}

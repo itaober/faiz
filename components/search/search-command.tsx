@@ -294,8 +294,12 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
     return c;
   }, [results]);
 
+  // In the order they are shown, so the active row starts at the top and the arrows go line by line.
   const visible = useMemo(
-    () => (filter === 'all' ? results : results.filter(hit => hit.type === filter)),
+    () =>
+      (filter === 'all' ? FILTER_ORDER : [filter]).flatMap(type =>
+        results.filter(hit => hit.type === type),
+      ),
     [results, filter],
   );
 
@@ -448,7 +452,7 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
                     <button
                       key={hit.id}
                       type="button"
-                      className="flex w-full cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-left data-[active=true]:bg-muted"
+                      className="flex w-full scroll-mt-8 cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-left data-[active=true]:bg-muted"
                       data-active={globalIndex === active || undefined}
                       onMouseEnter={() => setActive(globalIndex)}
                       onMouseDown={event => event.preventDefault()}

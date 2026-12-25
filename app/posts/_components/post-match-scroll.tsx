@@ -24,6 +24,11 @@ export default function PostMatchScroll() {
     }
 
     const timer = window.setTimeout(() => {
+      // Once per search: a reload, or coming back, keeps the place the reader left.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('q');
+      window.history.replaceState(null, '', url);
+
       const root = document.getElementById('post-content');
       if (!root) {
         return;
@@ -80,14 +85,25 @@ export default function PostMatchScroll() {
 
       // Re-center a few times over ~1s. Lazy-loaded images above the match settle
       // their height progressively, so a single early scroll lands short; the
-      // repeated instant aligns converge on the final position.
+      // repeated instant aligns converge on the final position, unless the reader
+      // moves the page first.
+      const moving = new AbortController();
+      for (const type of ['wheel', 'pointerdown', 'keydown']) {
+        window.addEventListener(type, () => moving.abort(), {
+          passive: true,
+          signal: moving.signal,
+        });
+      }
       let ticks = 0;
       const align = () => {
-        mark.scrollIntoView({ block: 'center' });
+        if (!moving.signal.aborted) {
+          mark.scrollIntoView({ block: 'center' });
+        }
         ticks += 1;
         if (ticks < 5) {
           window.setTimeout(align, 250);
         } else {
+          moving.abort();
           window.setTimeout(removeMark, 2200);
         }
       };
