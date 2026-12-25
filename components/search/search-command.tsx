@@ -15,6 +15,7 @@ import { Drawer } from 'vaul';
 
 import Overlay from '@/components/overlay';
 import Segmented, { type SegmentedOption } from '@/components/segmented';
+import { useIOSKeyboard } from '@/hooks/use-ios-keyboard';
 import { isMobileViewport } from '@/hooks/use-is-mobile';
 import { ANIMATION } from '@/lib/constants/animation';
 import type { SearchDoc, SearchType } from '@/lib/search/types';
@@ -209,6 +210,8 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  useIOSKeyboard();
 
   useEffect(() => {
     const mql = window.matchMedia('(max-width: 767px)');
@@ -481,8 +484,7 @@ export default function SearchCommand({ onClose }: ISearchCommandProps) {
             onClose();
           }
         }}
-        fixed
-        repositionInputs
+        repositionInputs={false}
         autoFocus
       >
         <Drawer.Portal>

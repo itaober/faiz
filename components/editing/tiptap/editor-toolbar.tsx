@@ -422,12 +422,10 @@ export function MobileFormatToolbar({
   editor,
   state,
   onImage,
-  bottom,
 }: {
   editor: Editor;
   state: ToolbarState;
   onImage: () => void;
-  bottom: number;
 }) {
   const [level, setLevel] = useToolbarLevel(state);
   return (
@@ -435,7 +433,6 @@ export function MobileFormatToolbar({
       {...FORMAT_PILL_MOTION}
       transition={{ type: 'spring', stiffness: 520, damping: 40, mass: 0.6 }}
       className="fz-actionbar fz-format-pill"
-      style={{ bottom: `calc(${bottom}px + max(1.25rem, env(safe-area-inset-bottom)))` }}
       onMouseDown={event => event.preventDefault()}
     >
       {level === 'presentation' ? (

@@ -1,6 +1,9 @@
 import { Snowflake } from './snowflake';
 import type { ISnowConfig, ISnowController } from './types';
 
+// Flakes move a fixed step per frame, so on a 120Hz screen they would fall twice as fast.
+const MIN_FRAME_MS = 15;
+
 export class SnowEngine implements ISnowController {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -8,6 +11,7 @@ export class SnowEngine implements ISnowController {
   private snowflakes: Snowflake[] = [];
   private animationId: number | null = null;
   private isRunning = false;
+  private drawnAt = 0;
   private width = 0;
   private height = 0;
 
@@ -35,7 +39,7 @@ export class SnowEngine implements ISnowController {
       return;
     }
     this.isRunning = true;
-    this.loop();
+    this.animationId = requestAnimationFrame(this.loop);
   }
 
   stop() {
@@ -60,7 +64,7 @@ export class SnowEngine implements ISnowController {
       return;
     }
     this.isRunning = true;
-    this.loop();
+    this.animationId = requestAnimationFrame(this.loop);
   }
 
   updateConfig(newConfig: Partial<ISnowConfig>) {
@@ -86,10 +90,16 @@ export class SnowEngine implements ISnowController {
     this.canvas.style.height = `${height}px`;
   }
 
-  private loop = () => {
+  private loop = (now: number) => {
     if (!this.isRunning) {
       return;
     }
+
+    this.animationId = requestAnimationFrame(this.loop);
+    if (now - this.drawnAt < MIN_FRAME_MS) {
+      return;
+    }
+    this.drawnAt = now;
 
     this.ctx.clearRect(0, 0, this.width, this.height);
     this.ctx.fillStyle = this.config.color;
@@ -98,7 +108,5 @@ export class SnowEngine implements ISnowController {
       flake.update(this.width, this.height, this.config.wind);
       flake.draw(this.ctx);
     }
-
-    this.animationId = requestAnimationFrame(this.loop);
   };
 }

@@ -1,6 +1,5 @@
 'use server';
 
-import MotionWrapper from '@/components/motion-wrapper';
 import { olderMemoMonth } from '@/lib/data/memo-list';
 import { getMemosByMonth, getMemosIndex } from '@/lib/data/memos';
 
@@ -44,9 +43,9 @@ export async function loadMemosPageAction(
   return {
     items: pages.map(memos =>
       memos.map(memo => (
-        <MotionWrapper key={memo.id}>
+        <div key={memo.id} className="fz-appear">
           <MemoCard memo={memo} />
-        </MotionWrapper>
+        </div>
       )),
     ),
     oldest,

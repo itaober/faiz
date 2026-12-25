@@ -1,14 +1,16 @@
 'use client';
 
 import { EyeIcon, PlusIcon, SquarePenIcon } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import { useEditMode } from '@/components/edit-mode-context';
 import type { ActionBarTool } from '@/components/editing/action-bar';
-import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import { useDockedActionBar } from '@/components/editing/edit-session';
 
 import { useRecordsInlineComposer } from './records-inline-composer-state';
+
+const EditKeyDrawer = dynamic(() => import('@/components/editing/edit-key-drawer'), { ssr: false });
 
 /**
  * Records list action bar. Carries a browse/edit toggle: in `preview` a record

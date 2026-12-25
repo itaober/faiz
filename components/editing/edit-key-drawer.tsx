@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 
 import { useEditMode } from '@/components/edit-mode-context';
 import Overlay from '@/components/overlay';
+import { useIOSKeyboard } from '@/hooks/use-ios-keyboard';
+import { callKeyboard } from '@/lib/call-keyboard';
 
 interface IEditKeyDrawerProps {
   open: boolean;
@@ -23,10 +25,13 @@ export default function EditKeyDrawer({ open, onOpenChange }: IEditKeyDrawerProp
   const [isSaving, setIsSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  useIOSKeyboard(open);
+
   useEffect(() => {
     if (open) {
       setInputValue('');
-      const id = window.setTimeout(() => inputRef.current?.focus(), 60);
+      callKeyboard();
+      const id = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 60);
       return () => window.clearTimeout(id);
     }
   }, [open]);

@@ -2,11 +2,33 @@
 
 import dayjs from 'dayjs';
 import { motion } from 'motion/react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 
 import { Badge } from '@/components/badge';
 import { ANIMATION } from '@/lib/constants/animation';
 import type { PostMeta } from '@/lib/data/data';
+import { cn } from '@/lib/utils';
+
+/** Dims while the post is on its way, once that takes long enough to notice. */
+const PostItemTitle = ({ title }: { title: string }) => {
+  const { pending } = useLinkStatus();
+  return (
+    <motion.span
+      className={cn(
+        'text-foreground/80 group-hover:text-foreground text-lg transition-[color,opacity]',
+        pending && 'opacity-50 delay-150',
+      )}
+      whileHover={{ x: ANIMATION.distance.minimal }}
+      transition={{
+        type: 'spring',
+        stiffness: ANIMATION.spring.stiffness,
+        damping: ANIMATION.spring.damping,
+      }}
+    >
+      {title}
+    </motion.span>
+  );
+};
 
 const PostItem = (props: PostMeta) => {
   const { slug, title, createdTime, tags } = props;
@@ -23,17 +45,7 @@ const PostItem = (props: PostMeta) => {
         href={`/posts/${slug}`}
         className="group flex flex-col items-start gap-1 md:flex-row md:items-center md:gap-6"
       >
-        <motion.span
-          className="text-foreground/80 group-hover:text-foreground text-lg transition-colors"
-          whileHover={{ x: ANIMATION.distance.minimal }}
-          transition={{
-            type: 'spring',
-            stiffness: ANIMATION.spring.stiffness,
-            damping: ANIMATION.spring.damping,
-          }}
-        >
-          {title}
-        </motion.span>
+        <PostItemTitle title={title} />
         <div className="text-muted-foreground group-hover:text-foreground/80 flex flex-wrap items-baseline gap-1.5 text-xs transition-colors md:text-sm">
           <time dateTime={createdTime}>{dayjs(createdTime).format('MMM DD')}</time>
           {tags.length > 0 && <span>·</span>}

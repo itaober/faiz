@@ -4,7 +4,15 @@ import { motion } from 'motion/react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 
 import { useEditMode } from '@/components/edit-mode-context';
 import { isTransformableSrc } from '@/lib/assets';
@@ -42,6 +50,26 @@ interface IHeaderClientProps {
 export default function HeaderClient({ avatar, avatarAlt, navNodes }: IHeaderClientProps) {
   const pathname = usePathname();
   const { isEditMode, isEditModeLoaded } = useEditMode();
+  const lastPathname = useRef(pathname);
+
+  // Turns on the entrance animations (`.fz-enter`), before the new page first paints.
+  useLayoutEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    document.documentElement.dataset.navigated = '';
+  }, [pathname]);
+
+  // iOS keeps `:active` on whatever the finger landed on for the whole of a drag. The browser cancels
+  // the pointer once it starts scrolling, which is when the pressed look has to go.
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) =>
+      document.documentElement.toggleAttribute('data-panning', event.type === 'pointercancel');
+    const listening = new AbortController();
+    const options = { capture: true, passive: true, signal: listening.signal };
+    document.addEventListener('pointerdown', onPointer, options);
+    document.addEventListener('pointercancel', onPointer, options);
+    return () => listening.abort();
+  }, []);
 
   const isActive = (key: string): boolean => {
     const href = getHref(key);

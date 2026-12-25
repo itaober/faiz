@@ -15,9 +15,14 @@ const ThemeToggle = () => {
     setIsMounted(true);
   }, []);
 
+  // The extra margin on phones keeps this button's hit area clear of the search button's.
   if (!isMounted) {
     return (
-      <button type="button" className="icon-button size-7 opacity-0" aria-label="Toggle Theme">
+      <button
+        type="button"
+        className="icon-button size-7 opacity-0 min-[375px]:max-md:ml-1.5"
+        aria-label="Toggle Theme"
+      >
         <div className="size-5" />
       </button>
     );
@@ -28,7 +33,7 @@ const ThemeToggle = () => {
   return (
     <motion.button
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      className="focus-ring icon-button hover:bg-muted/70 size-7 text-current"
+      className="focus-ring icon-button hover:bg-muted/70 size-7 text-current min-[375px]:max-md:ml-1.5"
       aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
       aria-pressed={isDark}
       whileHover={{ scale: 1.04 }}

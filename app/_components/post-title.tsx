@@ -78,7 +78,7 @@ const PostTitle = ({
       <div className="flex items-start justify-between gap-4">
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: hidden owner-only gesture (consecutive clicks toggle edit mode); exposing it to the keyboard would put it in every reader's tab order */}
         <h1
-          className="cursor-default text-3xl leading-tight font-bold tracking-tight select-none md:text-4xl md:leading-10"
+          className="cursor-default text-3xl leading-tight font-bold tracking-[-0.01em] select-none md:text-4xl md:leading-10"
           onClick={handleTitleClick}
         >
           {titleNode ?? title}
@@ -95,13 +95,13 @@ const PostTitle = ({
         )}
       </div>
       {metaNode ? (
-        <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2">
+        <div className="text-muted-foreground mt-2 flex min-h-6 flex-wrap items-center gap-2 text-sm">
           {metaNode}
         </div>
       ) : metaList.length > 0 ? (
         <div
           className={cn(
-            'text-muted-foreground mt-2 flex items-center gap-2',
+            'text-muted-foreground mt-2 flex min-h-6 items-center gap-2 text-sm',
             titleNode ? 'overflow-x-auto whitespace-nowrap [scrollbar-width:none]' : 'flex-wrap',
           )}
         >

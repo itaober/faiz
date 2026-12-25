@@ -36,6 +36,11 @@
   --fz-dur-normal: 160ms;
   --fz-dur-slow: 260ms;
   --fz-dur-morph: 400ms;
+  /* Panels and sheets: quicker to leave than to arrive. */
+  --fz-dur-sheet: 340ms;
+  --fz-dur-sheet-out: 240ms;
+  /* Close to how iOS moves its own keyboard. */
+  --fz-dur-keyboard: 380ms;
 
   --fz-radius-xs: 4px;
   --fz-radius-sm: 6px;
@@ -123,6 +128,39 @@ button {
   cursor: pointer;
 }
 
+/* In place of the square grey block iOS lays over whatever is tapped: an icon gets a round tint
+   (`icon-button`), anything else dims. It waits before showing, so a scroll that starts on it does
+   not flash, and it lets go slowly. No tint on links: iOS lifts a held one off the page, and would
+   cut a square out of it. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: none) {
+  @layer base {
+    a,
+    button {
+      transition: opacity 380ms var(--ease-out);
+    }
+  }
+  :where(:root:not([data-panning]))
+    :where(a, button):not(
+      :where(.icon-button, .pressable, [class^='fz-'], [class*=' fz-'])
+    ):active {
+    opacity: 0.55;
+    transition: opacity 60ms linear 60ms;
+  }
+}
+
+/* vaul runs its slide at 0.5s both ways. */
+[data-vaul-drawer][data-state='open'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='open'] {
+  animation-duration: var(--fz-dur-sheet);
+}
+[data-vaul-drawer][data-state='closed'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+  animation-duration: var(--fz-dur-sheet-out);
+}
+
 @utility focus-ring {
   @apply focus-visible:ring-foreground/50 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none;
 }
@@ -136,14 +174,19 @@ button {
   transition-property: transform, color, background-color, border-color, opacity;
   transition-duration: var(--fz-dur-normal);
   transition-timing-function: var(--ease-out);
-  /* Extend the hit area past the visible circle (28px visual → ~38px target)
-     without moving layout. -5px keeps adjacent mobile nav targets (10px gap)
-     from overlapping. */
+  /* Extends the hit area past the visible circle (28px → 44px) without moving layout. */
   &::after {
     content: '';
     position: absolute;
-    inset: -5px;
+    inset: -8px;
     border-radius: inherit;
+    transition: background-color 380ms var(--ease-out);
+  }
+  @media (hover: none) {
+    :root:not([data-panning]) &:active::after {
+      background: color-mix(in oklch, currentColor 9%, transparent);
+      transition: background-color 60ms linear 60ms;
+    }
   }
 }
 
@@ -183,18 +226,32 @@ button {
    * where rAF is throttled, it can stay invisible indefinitely (measured
    * stalling at opacity 0.217). Animating from a keyframe leaves the markup
    * visible on its own, so no-JS, crawlers and throttled tabs all still read it.
-   * The reduced-motion block above neutralises it for free.
+   * Only a navigation inside the site plays it (app/_components/header-client.tsx sets the
+   * attribute): on a page opened directly it would only hold back the first paint.
+   * The reduced-motion block below neutralises it for free.
    * Fill backwards only: a forwards fill leaves an identity transform on the
    * wrapper, which turns it into the containing block for `position: fixed`
    * descendants such as the post TOC.
    */
-  .fz-enter {
+  /* .fz-appear is for what turns up later on a page that is already open. */
+  .fz-appear,
+  [data-navigated] .fz-enter {
     animation: fz-enter var(--fz-dur-normal) var(--ease-out) backwards;
+  }
+  /* A post: the title is what the reader just tapped, so it is simply there and the body follows. */
+  [data-navigated] .fz-enter-body {
+    animation: fz-enter-body 220ms var(--ease-out) backwards;
   }
   @keyframes fz-enter {
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+  @keyframes fz-enter-body {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
     }
   }
 }
@@ -221,6 +278,13 @@ button {
   h3 {
     scroll-margin-top: 3rem;
   }
+  /* Typography's 2em / 1em leave a heading adrift from the text it opens. */
+  h2 {
+    margin-bottom: 0.75em;
+    &:not(:first-child) {
+      margin-top: 1.75em;
+    }
+  }
   a {
     text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
     text-decoration-thickness: 1px;
@@ -237,7 +301,7 @@ button {
     @apply my-0;
   }
   figcaption {
-    @apply text-muted-foreground my-1 text-center text-xs;
+    @apply text-muted-foreground my-1 text-center text-[13px];
   }
   code {
     @apply bg-muted rounded px-1 py-0.5 font-medium;
@@ -248,7 +312,11 @@ button {
   }
   blockquote {
     @apply text-muted-foreground font-normal not-italic;
+    /* A step under the text around it: at the same size, its digits and latin read larger. */
+    font-size: 0.9375em;
+    line-height: 1.7;
     p {
+      line-height: inherit;
       &:first-of-type::before,
       &:last-of-type::after {
         content: none;
@@ -383,10 +451,17 @@ button {
      Compound selector so its symmetric padding beats the bar's text inset. */
   .fz-actionbar.fz-format-pill {
     position: fixed;
+    bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) - var(--fz-keyboard-pan, 0px));
     left: 50%;
     z-index: 40;
     padding-left: 5px;
     max-width: calc(100vw - 1.25rem);
+    /* Up on the keyboard there is no home indicator to clear, so that part of the gap goes. */
+    translate: 0 min(0px, max(0px, env(safe-area-inset-bottom) - 1.25rem) - var(--fz-keyboard, 0px));
+    transition: translate var(--fz-dur-keyboard) var(--ease-drawer);
+    @starting-style {
+      translate: 0 0;
+    }
   }
   .fz-actionbar {
     display: inline-flex;
@@ -471,6 +546,13 @@ button {
       background-color var(--fz-dur-normal) var(--ease-out),
       color var(--fz-dur-normal) var(--ease-out),
       transform var(--fz-dur-normal) var(--ease-out);
+    position: relative;
+  }
+  /* As tall as a finger, and as wide as its neighbours leave room for. */
+  .fz-iconbtn::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
   }
   .fz-iconbtn:hover {
     background: var(--muted);
@@ -640,8 +722,9 @@ button {
   .fz-sheet-overlay {
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 1rem 1rem calc(1rem + var(--fz-keyboard, 0px));
     background: var(--scrim);
+    transition: padding-bottom var(--fz-dur-keyboard) var(--ease-drawer);
   }
   .fz-sheet {
     width: 100%;
@@ -684,7 +767,7 @@ button {
       background: var(--background);
       padding: 20px 16px calc(1.5rem + env(safe-area-inset-bottom));
       text-align: center;
-      animation: fz-sheet-up 0.5s var(--ease-drawer);
+      animation: fz-sheet-up var(--fz-dur-sheet) var(--ease-drawer);
     }
     .fz-confirm h3 {
       font-size: 14px;
@@ -896,13 +979,11 @@ button {
     z-index: 50;
     display: flex;
     flex-direction: column;
-    /* Fixed height so the sheet doesn't grow as results come in. Not min/max-
-       locked: vaul's `fixed` mode shrinks this height to sit above the keyboard,
-       which a min-height would otherwise block. */
+    /* Fixed height so the sheet doesn't grow as results come in. */
     height: 85dvh;
     /* Docked to the bottom edge, so the last result would otherwise sit under
-       the home indicator. */
-    padding-bottom: env(safe-area-inset-bottom);
+       the home indicator, or the keyboard. */
+    padding-bottom: max(env(safe-area-inset-bottom), var(--fz-keyboard, 0px));
     background: var(--surface);
     border: 1px solid var(--border);
     border-bottom: none;
@@ -913,7 +994,7 @@ button {
   }
   .fz-search-drawer .fz-search-results {
     flex: 1;
-    min-height: 220px;
+    min-height: 0;
     max-height: none;
   }
 
@@ -976,6 +1057,16 @@ button {
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .fz-sidepanel-foot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 1rem calc(0.75rem + max(env(safe-area-inset-bottom), var(--fz-keyboard, 0px)));
+    transition: padding-bottom var(--fz-dur-keyboard) var(--ease-drawer);
   }
   .fz-field-col {
     display: grid;
@@ -1206,7 +1297,7 @@ button {
     max-width: 36rem;
     padding: 0;
     text-align: center;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     color: var(--muted-foreground);
     border: none;
     background: transparent;
@@ -1347,6 +1438,11 @@ button {
   --tw-prose-td-borders: var(--border);
   --tw-prose-kbd: var(--foreground);
   --tw-prose-kbd-shadows: var(--border);
+  /* A sliver of space between Chinese and latin or digits. */
+  text-autospace: normal;
+  & :is(pre, code) {
+    text-autospace: no-autospace;
+  }
 }
 
 /*

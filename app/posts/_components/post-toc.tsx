@@ -165,7 +165,7 @@ export default function PostToc() {
       className={cn(
         // Only the dashes and the shown titles take the pointer, so the empty
         // margin around them never opens the titles.
-        'group/toc fz-enter pointer-events-none fixed z-20 flex w-max flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]',
+        'group/toc fz-appear pointer-events-none fixed z-20 flex w-max flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]',
         // The 20px dash column sits on the back-to-top button's axis (its
         // right-5 plus half its size-8), never crosses --toc-limit, and stops
         // above the button.

@@ -5,14 +5,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useEditMode } from '@/components/edit-mode-context';
-import PageEditBar from '@/components/editing/page-edit-bar';
 import { useConsecutiveClicks } from '@/hooks/use-consecutive-clicks';
 import { useMounted } from '@/hooks/use-mounted';
+import { callKeyboard } from '@/lib/call-keyboard';
 import { formatTime } from '@/lib/dayjs';
 
 import { useMemosContext } from '../_context/memos-context-value';
 import { loadMemoEditorSurface, memoEditorPreloader } from './memo-editor-loader';
 
+const PageEditBar = dynamic(() => import('@/components/editing/page-edit-bar'), { ssr: false });
 const MemoEditorSurface = dynamic(loadMemoEditorSurface, { ssr: false });
 
 const COMPOSE_ID = 'compose';
@@ -26,6 +27,7 @@ export default function MemosTitle() {
     memoEditorPreloader.preload().catch(() => undefined);
   }, []);
   const openComposer = useCallback(() => {
+    callKeyboard();
     setDraftCreatedTime(formatTime());
     memoEditorPreloader
       .openAfterPreload(() => setEditingId(COMPOSE_ID))
@@ -48,7 +50,7 @@ export default function MemosTitle() {
       <div className="mb-8">
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: hidden owner-only gesture (consecutive clicks open the composer); exposing it to the keyboard would put it in every reader's tab order */}
         <h1
-          className="cursor-default text-3xl leading-tight font-bold tracking-tight select-none md:text-4xl md:leading-10"
+          className="cursor-default text-3xl leading-tight font-bold tracking-[-0.01em] select-none md:text-4xl md:leading-10"
           onClick={handleClick}
         >
           Memos

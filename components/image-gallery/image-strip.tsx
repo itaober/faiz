@@ -233,7 +233,7 @@ export default function ImageStrip({
               </PreviewTrigger>
               {item.caption ? (
                 // w-0 + min-w-full: the caption fills the image's width without widening it.
-                <span className="text-muted-foreground mt-2 block w-0 min-w-full truncate text-center text-sm">
+                <span className="text-muted-foreground mt-2 block w-0 min-w-full truncate text-center text-[13px]">
                   {item.caption}
                 </span>
               ) : null}

@@ -12,6 +12,7 @@ import { MotionProvider } from '@/components/motion-provider';
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration';
 import { ThemeScript } from '@/components/theme-script';
 import { ThemeSync } from '@/components/theme-sync';
+import { WinterSnow } from '@/components/winter-snow';
 import { ASSETS_ORIGIN, resolveAssetSrc } from '@/lib/assets';
 import { getMetaInfo } from '@/lib/data/data';
 import { buildDescription, RSS_ALTERNATE_TYPES } from '@/lib/utils/seo';
@@ -48,8 +49,8 @@ const geistMono = Geist_Mono({
 
 // Android Chrome 108+ / Firefox 132+: shrink the layout viewport when the soft
 // keyboard opens so fixed panels (drawers, edit dock) dock above it instead of
-// being covered. iOS ignores interactive-widget; vaul + the tiptap toolbar's
-// visualViewport tracking cover that path.
+// being covered. iOS goes its own way, in hooks/use-ios-keyboard.ts: Safari only
+// knows interactive-widget from 27.3 on.
 export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
   // Lets the page paint into the display cutout, and — the reason it is here —
@@ -140,6 +141,7 @@ export default function RootLayout({
         <MotionProvider>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
             <ThemeSync />
+            <WinterSnow />
             <EditModeProvider>
               <EditDockProvider>
                 <Header />

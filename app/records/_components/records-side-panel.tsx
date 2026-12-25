@@ -11,6 +11,7 @@ import EditKeyDrawer from '@/components/editing/edit-key-drawer';
 import Segmented from '@/components/segmented';
 import { useContentEditor } from '@/hooks/use-content-editor';
 import { useCoverImage } from '@/hooks/use-cover-image';
+import { useIOSKeyboard } from '@/hooks/use-ios-keyboard';
 import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import {
   createRecordAction,
@@ -178,9 +179,18 @@ export default function RecordsSidePanel({
   };
 
   useSaveShortcut(isSignedIn && !isSaveDisabled, handleSubmit);
+  useIOSKeyboard();
 
   return (
-    <Drawer.Root direction="right" open onOpenChange={open => !open && onClose()} handleOnly>
+    <Drawer.Root
+      direction="right"
+      open
+      onOpenChange={open => !open && onClose()}
+      handleOnly
+      // It sizes a bottom sheet around the keyboard; on a full-height panel that pushes the title
+      // off the screen. The panel's footer makes the room instead.
+      repositionInputs={false}
+    >
       <Drawer.Portal>
         <Drawer.Overlay
           className="fixed inset-0 z-40"
@@ -372,7 +382,7 @@ export default function RecordsSidePanel({
             </div>
           </div>
 
-          <div className="border-border flex shrink-0 items-center justify-end gap-2 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <div className="fz-sidepanel-foot">
             {isEdit && (
               <button
                 type="button"

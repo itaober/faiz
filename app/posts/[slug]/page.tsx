@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { MDX } from '@/components/mdx';
-import MotionWrapper from '@/components/motion-wrapper';
 import { getPostIndexInfo, getPostListInfo } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
 import { postAliasTarget } from '@/lib/data/post-rename';
@@ -70,16 +69,14 @@ export default async function PostPage({ params }: IPostPageProps) {
 
   return (
     <>
-      <MotionWrapper>
-        <div className="relative">
-          <PostDetailInlineSection post={data}>
-            <article id="post-content" className="prose">
-              <MDX source={content} />
-            </article>
-            <PostTocDeferred />
-          </PostDetailInlineSection>
-        </div>
-      </MotionWrapper>
+      <div className="relative">
+        <PostDetailInlineSection post={data}>
+          <article id="post-content" className="prose">
+            <MDX source={content} />
+          </article>
+          <PostTocDeferred />
+        </PostDetailInlineSection>
+      </div>
       <Suspense fallback={null}>
         <PostMatchScroll />
       </Suspense>
