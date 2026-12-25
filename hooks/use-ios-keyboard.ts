@@ -26,7 +26,7 @@ const root = () => document.documentElement;
 const editorOf = (field: Element) => (field as Partial<TiptapEditorHTMLElement>).editor;
 const inDialog = (field: Element) => Boolean(field.closest('[role="dialog"]'));
 const isWriting = () => Boolean(document.activeElement?.matches(FIELDS));
-/** How vaul holds the page behind an open panel. */
+/** How vaul and lib/scroll-lock.ts hold the page behind an open panel. */
 const isPageFixed = () => document.body.style.position === 'fixed';
 const roomKey = () => `${STORAGE_KEY}:${window.innerWidth}`;
 /**
@@ -57,8 +57,9 @@ function revealOnPage(field: Element) {
   if (field instanceof HTMLTextAreaElement || !movesPage()) return;
   const clearance = editorOf(field) ? TOOLBAR_CLEARANCE : FIELD_CLEARANCE;
   const hidden = writingBottom(field) - (room() - clearance);
-  // iOS animates this off the main thread, which mounting the toolbar keeps busy.
-  if (hidden > 0) window.scrollBy({ top: hidden, behavior: 'smooth' });
+  // iOS animates this off the main thread, which mounting the toolbar keeps busy. scrollBy would add
+  // up with a scroll still under way.
+  if (hidden > 0) window.scrollTo({ top: window.scrollY + hidden, behavior: 'smooth' });
 }
 
 function settle() {
@@ -117,8 +118,10 @@ export function writeIn(field: HTMLElement) {
  * app/layout.tsx) and needs none of this.
  */
 function follow(viewport: VisualViewport) {
+  const listening = new AbortController();
+  const { signal } = listening;
   let tap: { x: number; y: number; at: number } | undefined;
-  /** Where the page stays while a dialog over it is written in. A page held by vaul stays at 0. */
+  /** Where the page stays while a dialog over it is written in. A page held in place stays at 0. */
   let pageTop: number | undefined;
 
   const onTouchStart = ({ touches, timeStamp }: TouchEvent) => {
@@ -142,13 +145,14 @@ function follow(viewport: VisualViewport) {
     if (field instanceof HTMLTextAreaElement && (field.value || !inDialog(field))) return;
     const editor = editorOf(field);
     if (editor) {
-      if (target.closest('[contenteditable]') !== field) {
-        // Photos, cards and checkboxes answer their own taps, and iOS does not pan to them.
-        const onRisen = () => isWriting() && revealOnPage(field);
-        viewport.addEventListener('resize', onRisen, { once: true });
+      const hit = editor.view.posAtCoords({ left: touch.clientX, top: touch.clientY });
+      const isText = !hit || editor.state.doc.resolve(hit.pos).parent.inlineContent;
+      if (!isText || target.closest('[contenteditable]') !== field) {
+        // Photos, cards, checkboxes and the gaps between them answer their own taps.
+        const onRisen = () => field.contains(document.activeElement) && revealOnPage(field);
+        viewport.addEventListener('resize', onRisen, { once: true, signal });
         return;
       }
-      const hit = editor.view.posAtCoords({ left: touch.clientX, top: touch.clientY });
       if (hit) editor.commands.setTextSelection(hit.pos);
     }
     event.preventDefault();
@@ -182,22 +186,17 @@ function follow(viewport: VisualViewport) {
     }, 60);
   };
 
-  document.addEventListener('touchstart', onTouchStart, { passive: true });
-  document.addEventListener('touchend', onTouchEnd, { passive: false });
-  document.addEventListener('focusin', onFocusIn);
-  document.addEventListener('focusout', onFocusOut);
-  viewport.addEventListener('resize', settle);
-  viewport.addEventListener('scroll', onPan);
+  document.addEventListener('touchstart', onTouchStart, { passive: true, signal });
+  document.addEventListener('touchend', onTouchEnd, { passive: false, signal });
+  document.addEventListener('focusin', onFocusIn, { signal });
+  document.addEventListener('focusout', onFocusOut, { signal });
+  viewport.addEventListener('resize', settle, { signal });
+  viewport.addEventListener('scroll', onPan, { signal });
   keepPageSize();
   settle();
 
   return () => {
-    document.removeEventListener('touchstart', onTouchStart);
-    document.removeEventListener('touchend', onTouchEnd);
-    document.removeEventListener('focusin', onFocusIn);
-    document.removeEventListener('focusout', onFocusOut);
-    viewport.removeEventListener('resize', settle);
-    viewport.removeEventListener('scroll', onPan);
+    listening.abort();
     window.clearTimeout(settling);
     root().style.removeProperty('--fz-keyboard');
     root().style.removeProperty('--fz-keyboard-pan');
