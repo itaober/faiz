@@ -24,6 +24,7 @@ interface IPostDetailInlineSectionProps {
 export default function PostDetailInlineSection({ post, children }: IPostDetailInlineSectionProps) {
   const { isEditMode, setEditMode } = useEditMode();
   const [draft, setDraft] = useState<EditableContent | null>(null);
+  const [hasEdited, setHasEdited] = useState(false);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -47,6 +48,7 @@ export default function PostDetailInlineSection({ post, children }: IPostDetailI
           return;
         }
         setDraft(result.data ?? null);
+        setHasEdited(true);
       })
       .catch(() => {
         if (active) {
@@ -77,7 +79,8 @@ export default function PostDetailInlineSection({ post, children }: IPostDetailI
   return (
     <>
       <PostTitle {...post} tocAnchor />
-      {children}
+      {/* Leaving the editor mounts the body again, which is no arrival. */}
+      <div className={hasEdited ? undefined : 'fz-enter-body'}>{children}</div>
     </>
   );
 }

@@ -4,7 +4,14 @@ import { motion } from 'motion/react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 
 import { useEditMode } from '@/components/edit-mode-context';
 import { isTransformableSrc } from '@/lib/assets';
@@ -42,6 +49,14 @@ interface IHeaderClientProps {
 export default function HeaderClient({ avatar, avatarAlt, navNodes }: IHeaderClientProps) {
   const pathname = usePathname();
   const { isEditMode, isEditModeLoaded } = useEditMode();
+  const lastPathname = useRef(pathname);
+
+  // Turns on the entrance animations (`.fz-enter`), before the new page first paints.
+  useLayoutEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    document.documentElement.dataset.navigated = '';
+  }, [pathname]);
 
   const isActive = (key: string): boolean => {
     const href = getHref(key);

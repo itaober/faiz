@@ -1,10 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { useEditMode } from '@/components/edit-mode-context';
-import PageEditBar from '@/components/editing/page-edit-bar';
+
+const PageEditBar = dynamic(() => import('@/components/editing/page-edit-bar'), { ssr: false });
 
 export default function PostsTitleActions() {
   const router = useRouter();
