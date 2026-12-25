@@ -9,6 +9,9 @@
   --tweet-bg-color-hover: var(--muted);
   --tweet-border: 1px solid var(--border);
   --tweet-font-family: inherit;
+  /* X sets a tweet at 20px, which on this page outranks the writing around it. */
+  --tweet-body-font-size: 1rem;
+  --tweet-body-line-height: 1.625rem;
   --tweet-font-color: var(--foreground);
   --tweet-font-color-secondary: var(--muted-foreground);
   --tweet-color-blue-primary: var(--accent);

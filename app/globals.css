@@ -237,6 +237,13 @@ button {
   h3 {
     scroll-margin-top: 3rem;
   }
+  /* Typography's 2em / 1em leave a heading adrift from the text it opens. */
+  h2 {
+    margin-bottom: 0.75em;
+    &:not(:first-child) {
+      margin-top: 1.75em;
+    }
+  }
   a {
     text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
     text-decoration-thickness: 1px;
@@ -253,7 +260,7 @@ button {
     @apply my-0;
   }
   figcaption {
-    @apply text-muted-foreground my-1 text-center text-xs;
+    @apply text-muted-foreground my-1 text-center text-[13px];
   }
   code {
     @apply bg-muted rounded px-1 py-0.5 font-medium;
@@ -264,7 +271,11 @@ button {
   }
   blockquote {
     @apply text-muted-foreground font-normal not-italic;
+    /* A step under the text around it: at the same size, its digits and latin read larger. */
+    font-size: 0.9375em;
+    line-height: 1.7;
     p {
+      line-height: inherit;
       &:first-of-type::before,
       &:last-of-type::after {
         content: none;
@@ -1243,7 +1254,7 @@ button {
     max-width: 36rem;
     padding: 0;
     text-align: center;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     color: var(--muted-foreground);
     border: none;
     background: transparent;
@@ -1384,6 +1395,11 @@ button {
   --tw-prose-td-borders: var(--border);
   --tw-prose-kbd: var(--foreground);
   --tw-prose-kbd-shadows: var(--border);
+  /* A sliver of space between Chinese and latin or digits. */
+  text-autospace: normal;
+  & :is(pre, code) {
+    text-autospace: no-autospace;
+  }
 }
 
 /*

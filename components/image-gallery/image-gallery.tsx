@@ -121,7 +121,7 @@ export default function ImageGallery({ items, layout, eager }: ImageGalleryProps
                   })}
             </PreviewTrigger>
             {current.caption ? (
-              <span className="text-muted-foreground mt-2 block text-center text-sm">
+              <span className="text-muted-foreground mt-2 block text-center text-[13px]">
                 {current.caption}
               </span>
             ) : null}
