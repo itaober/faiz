@@ -9,6 +9,7 @@ import {
   isValidElement,
   type ReactElement,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
 } from 'react';
@@ -57,6 +58,19 @@ export default function HeaderClient({ avatar, avatarAlt, navNodes }: IHeaderCli
     lastPathname.current = pathname;
     document.documentElement.dataset.navigated = '';
   }, [pathname]);
+
+  // iOS keeps `:active` on whatever the finger landed on for the whole of a drag. The browser cancels
+  // the pointer once it starts scrolling, which is when the pressed look has to go.
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) =>
+      document.documentElement.toggleAttribute('data-panning', event.type === 'pointercancel');
+    document.addEventListener('pointerdown', onPointer, { capture: true, passive: true });
+    document.addEventListener('pointercancel', onPointer, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, { capture: true });
+      document.removeEventListener('pointercancel', onPointer, { capture: true });
+    };
+  }, []);
 
   const isActive = (key: string): boolean => {
     const href = getHref(key);

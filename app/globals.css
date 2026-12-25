@@ -36,6 +36,9 @@
   --fz-dur-normal: 160ms;
   --fz-dur-slow: 260ms;
   --fz-dur-morph: 400ms;
+  /* Panels and sheets: quicker to leave than to arrive. */
+  --fz-dur-sheet: 340ms;
+  --fz-dur-sheet-out: 240ms;
   /* Close to how iOS moves its own keyboard. */
   --fz-dur-keyboard: 380ms;
 
@@ -125,6 +128,37 @@ button {
   cursor: pointer;
 }
 
+/* In place of the square grey block iOS lays over whatever is tapped: an icon gets a round tint
+   (`icon-button`), anything else dims. It waits before showing, so a scroll that starts on it does
+   not flash, and it lets go slowly. No tint on links: iOS lifts a held one off the page, and would
+   cut a square out of it. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: none) {
+  @layer base {
+    a,
+    button {
+      transition: opacity 380ms var(--ease-out);
+    }
+  }
+  :where(:root:not([data-panning]))
+    :where(a, button):not(:where(.icon-button, .pressable, [class*='fz-'])):active {
+    opacity: 0.55;
+    transition: opacity 60ms linear 60ms;
+  }
+}
+
+/* vaul runs its slide at 0.5s both ways. */
+[data-vaul-drawer][data-state='open'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='open'] {
+  animation-duration: var(--fz-dur-sheet);
+}
+[data-vaul-drawer][data-state='closed'],
+[data-vaul-overlay][data-vaul-snap-points][data-state='closed'] {
+  animation-duration: var(--fz-dur-sheet-out);
+}
+
 @utility focus-ring {
   @apply focus-visible:ring-foreground/50 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none;
 }
@@ -138,14 +172,19 @@ button {
   transition-property: transform, color, background-color, border-color, opacity;
   transition-duration: var(--fz-dur-normal);
   transition-timing-function: var(--ease-out);
-  /* Extend the hit area past the visible circle (28px visual → ~38px target)
-     without moving layout. -5px keeps adjacent mobile nav targets (10px gap)
-     from overlapping. */
+  /* Extends the hit area past the visible circle (28px → 44px) without moving layout. */
   &::after {
     content: '';
     position: absolute;
-    inset: -5px;
+    inset: -8px;
     border-radius: inherit;
+    transition: background-color 380ms var(--ease-out);
+  }
+  @media (hover: none) {
+    :root:not([data-panning]) &:active::after {
+      background: color-mix(in oklch, currentColor 9%, transparent);
+      transition: background-color 60ms linear 60ms;
+    }
   }
 }
 
@@ -510,6 +549,13 @@ button {
       background-color var(--fz-dur-normal) var(--ease-out),
       color var(--fz-dur-normal) var(--ease-out),
       transform var(--fz-dur-normal) var(--ease-out);
+    position: relative;
+  }
+  /* As tall as a finger, and as wide as its neighbours leave room for. */
+  .fz-iconbtn::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
   }
   .fz-iconbtn:hover {
     background: var(--muted);
@@ -724,7 +770,7 @@ button {
       background: var(--background);
       padding: 20px 16px calc(1.5rem + env(safe-area-inset-bottom));
       text-align: center;
-      animation: fz-sheet-up 0.5s var(--ease-drawer);
+      animation: fz-sheet-up var(--fz-dur-sheet) var(--ease-drawer);
     }
     .fz-confirm h3 {
       font-size: 14px;
