@@ -3,17 +3,27 @@
 import { SearchIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 import { callKeyboard } from '@/lib/call-keyboard';
 import { ANIMATION } from '@/lib/constants/animation';
 
 // Palette (+ MiniSearch) is a separate chunk, loaded only when search opens —
 // zero cost on initial page load.
-const SearchCommand = dynamic(() => import('./search-command'), { ssr: false });
+const loadSearchCommand = () => import('./search-command');
+const SearchCommand = dynamic(loadSearchCommand, { ssr: false });
 
 export default function SearchEntry() {
   const [open, setOpen] = useState(false);
+
+  // Rendered before it has loaded, a palette that fails to load takes the whole page with it.
+  const openSearch = useCallback(() => {
+    loadSearchCommand().then(
+      () => setOpen(true),
+      () => toast.error('Failed to open search'),
+    );
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -21,12 +31,12 @@ export default function SearchEntry() {
         event.preventDefault();
         // Only opens here; while open, SearchCommand owns ⌘K so closing plays
         // its exit animation instead of a hard unmount.
-        setOpen(true);
+        openSearch();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [openSearch]);
 
   return (
     <>
@@ -34,7 +44,7 @@ export default function SearchEntry() {
         type="button"
         onClick={() => {
           callKeyboard();
-          setOpen(true);
+          openSearch();
         }}
         className="focus-ring icon-button hover:bg-muted/70 size-7 text-current"
         aria-label="Search"
