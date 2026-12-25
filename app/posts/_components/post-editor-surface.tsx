@@ -356,7 +356,6 @@ export default function PostEditorSurface({
             value={title}
             onChange={setTitle}
             readOnly={isPreview || isSubmitting}
-            isPreview={isPreview}
           />
         }
         {...(isPreview

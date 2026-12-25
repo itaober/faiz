@@ -15,6 +15,7 @@ const ThemeToggle = () => {
     setIsMounted(true);
   }, []);
 
+  // The extra margin on phones keeps this button's hit area clear of the search button's.
   if (!isMounted) {
     return (
       <button

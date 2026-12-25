@@ -99,7 +99,6 @@ export default function PageMdxEditorSurface({
             value={draftTitle}
             onChange={setDraftTitle}
             readOnly={readOnlyTitle}
-            isPreview={readOnlyTitle}
           />
         }
       />

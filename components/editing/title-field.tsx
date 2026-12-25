@@ -6,7 +6,6 @@ interface ITitleFieldProps {
   value: string;
   onChange: (value: string) => void;
   readOnly?: boolean;
-  isPreview?: boolean;
 }
 
 const TEXT = 'wrap-break-word whitespace-pre-wrap';
@@ -15,14 +14,7 @@ const TEXT = 'wrap-break-word whitespace-pre-wrap';
  * A title edited in place, inside its own heading. It wraps where the heading does, so opening the
  * editor moves nothing below it. The hidden copy of the text is what gives the field its height.
  */
-export default function TitleField({
-  name,
-  label,
-  value,
-  onChange,
-  readOnly,
-  isPreview,
-}: ITitleFieldProps) {
+export default function TitleField({ name, label, value, onChange, readOnly }: ITitleFieldProps) {
   return (
     <span className="relative block">
       <span aria-hidden="true" className={cn('invisible block', TEXT)}>
@@ -46,9 +38,8 @@ export default function TitleField({
           event.currentTarget.blur();
         }}
         className={cn(
-          'placeholder:text-muted-foreground absolute inset-x-0 top-0 h-[calc(100%+4px)] w-full resize-none overflow-hidden bg-transparent font-[inherit] leading-[inherit] tracking-[inherit] text-[inherit] outline-none select-text',
+          'placeholder:text-muted-foreground absolute inset-x-0 top-0 h-[calc(100%+4px)] w-full resize-none overflow-hidden bg-transparent font-[inherit] leading-[inherit] tracking-[inherit] text-[inherit] outline-none select-text read-only:cursor-default',
           TEXT,
-          isPreview && 'cursor-default',
         )}
       />
     </span>

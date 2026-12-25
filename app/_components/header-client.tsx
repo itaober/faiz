@@ -64,12 +64,11 @@ export default function HeaderClient({ avatar, avatarAlt, navNodes }: IHeaderCli
   useEffect(() => {
     const onPointer = (event: PointerEvent) =>
       document.documentElement.toggleAttribute('data-panning', event.type === 'pointercancel');
-    document.addEventListener('pointerdown', onPointer, { capture: true, passive: true });
-    document.addEventListener('pointercancel', onPointer, { capture: true, passive: true });
-    return () => {
-      document.removeEventListener('pointerdown', onPointer, { capture: true });
-      document.removeEventListener('pointercancel', onPointer, { capture: true });
-    };
+    const listening = new AbortController();
+    const options = { capture: true, passive: true, signal: listening.signal };
+    document.addEventListener('pointerdown', onPointer, options);
+    document.addEventListener('pointercancel', onPointer, options);
+    return () => listening.abort();
   }, []);
 
   const isActive = (key: string): boolean => {

@@ -143,7 +143,9 @@ html {
     }
   }
   :where(:root:not([data-panning]))
-    :where(a, button):not(:where(.icon-button, .pressable, [class*='fz-'])):active {
+    :where(a, button):not(
+      :where(.icon-button, .pressable, [class^='fz-'], [class*=' fz-'])
+    ):active {
     opacity: 0.55;
     transition: opacity 60ms linear 60ms;
   }
@@ -444,11 +446,6 @@ html {
   .fz-edit-dock > * {
     pointer-events: auto;
   }
-  /* The formatting pill takes that corner. */
-  body:has(.fz-format-pill) [aria-label='Scroll to top'] {
-    visibility: hidden;
-  }
-
   /* Mobile formatting pill — same look as the action bar, raised above the
      keyboard; cross-fades in place with the action pill (one morphing bar).
      Compound selector so its symmetric padding beats the bar's text inset. */
