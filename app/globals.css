@@ -115,6 +115,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  /* An opening 「 or 《 that starts a line sits flush with the text below it, not half a character in. */
+  text-spacing-trim: trim-start;
   /*
    * `viewport-fit=cover` hands us the full display, cutout included, so in
    * landscape the notch would otherwise sit on top of the header and the prose.
@@ -122,6 +124,14 @@ body {
    */
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
+}
+
+/* Code keeps the characters exactly as typed. */
+pre,
+code,
+.font-mono,
+.fz-mdx-frame {
+  text-spacing-trim: space-all;
 }
 
 button {
@@ -308,6 +318,18 @@ html {
     &::before,
     &::after {
       content: none;
+    }
+  }
+  /* The chip is for code inside a sentence; in a block its padding pushes the first line in. */
+  pre code {
+    @apply p-0 font-normal;
+  }
+  /* Neither PingFang nor the Inter we load has an italic, so the browser would slant the glyphs. */
+  em {
+    font-style: normal;
+    font-weight: 500;
+    :is(h1, h2, h3, h4, strong) & {
+      font-weight: inherit;
     }
   }
   blockquote {
@@ -1466,6 +1488,8 @@ html {
   & :is(pre, code) {
     text-autospace: no-autospace;
   }
+  /* A long URL breaks rather than pushing the page wider than a phone. */
+  overflow-wrap: anywhere;
 }
 
 /*
