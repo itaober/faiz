@@ -566,8 +566,7 @@ export const PreviewPortal = ({
               : 'md:[--preview-max-w:min(90vw,calc(100vw_-_7rem))]',
           )}
           // svh, not vh: iOS resolves vh against the URL-bar-hidden viewport, which is taller
-          // than the fixed overlay actually gets — the close button above the media would be
-          // pushed off screen.
+          // than the fixed overlay actually gets — tall media would reach under the close button.
           style={{ aspectRatio: anchorAspectRatio, width: getSlideWidth(anchorAspectRatio) }}
         >
           <div ref={previewFrameRef} className="absolute inset-0">
@@ -639,7 +638,7 @@ export const PreviewPortal = ({
             tabIndex={controlsVisible ? 0 : -1}
             onClick={handleClose}
             className={cn(
-              'focus-ring-overlay icon-button bg-overlay-control text-overlay-control-foreground hover:bg-overlay-control-hover hover:text-overlay-control-foreground absolute -top-12 right-0 z-20 size-11 md:-right-12 md:size-10',
+              'focus-ring-overlay icon-button bg-overlay-control text-overlay-control-foreground hover:bg-overlay-control-hover hover:text-overlay-control-foreground fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-20 size-11 md:size-10',
               !controlsVisible && hidden,
             )}
           >

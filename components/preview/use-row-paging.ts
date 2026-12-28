@@ -79,14 +79,13 @@ export const useRowPaging = ({
   // What shows follows from how far the row sits off the picture it is laid out around. Only the
   // two pictures passing each other are in sight, inside a frame as wide as the wider of them:
   // each keeps its shape, leaving and arriving through that frame's sides, the way a strip cuts
-  // on the page. The close button crosses from one picture's corner to the other's with them.
+  // on the page.
   const showRowAt = useCallback(
     (offset: number) => {
       const frame = frameRef.current;
       const track = trackRef.current;
-      const close = closeButtonRef.current;
       const current = track?.children[shownRef.current];
-      if (!frame || !track || !close || !(current instanceof HTMLElement)) {
+      if (!frame || !track || !(current instanceof HTMLElement)) {
         return;
       }
       const atRest = Math.abs(offset) < 0.5;
@@ -107,14 +106,8 @@ export const useRowPaging = ({
         track.children.length > 1
           ? `inset(-100vh ${spare - Math.max(0, view.drift)}px -100vh ${spare + Math.min(0, view.drift)}px)`
           : '';
-      const mix = (from: number, to: number) => from + (to - from) * view.blend;
-      close.style.translate = atRest
-        ? ''
-        : `${(mix(view.near.offsetWidth, view.far.offsetWidth) - current.offsetWidth) / 2}px ${
-            (current.offsetHeight - mix(view.near.offsetHeight, view.far.offsetHeight)) / 2
-          }px`;
     },
-    [closeButtonRef, frameRef],
+    [frameRef],
   );
 
   const getRowMotion = useCallback(() => {

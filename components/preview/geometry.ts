@@ -158,9 +158,8 @@ export const getSlideCenter = (slide: HTMLElement) => slide.offsetLeft + slide.o
 
 /**
  * What a row of slides shows once it has slid `offset` px off the slide at `index`: the two
- * slides either side of the middle, how far along from `near` to `far` the middle is (`blend`),
- * and the `span` both fit in whole. Past either end the last slide is simply carried along,
- * `drift` px off centre.
+ * slides either side of the middle and the `span` both fit in whole. Past either end the last
+ * slide is simply carried along, `drift` px off centre.
  */
 export const getRowView = (slides: HTMLCollection, index: number, offset: number) => {
   const step = offset > 0 ? -1 : 1;
@@ -179,7 +178,6 @@ export const getRowView = (slides: HTMLCollection, index: number, offset: number
   return {
     near,
     far,
-    blend: reach ? (view - getSlideCenter(near)) / reach : 0,
     span: Math.max(near.offsetWidth, far.offsetWidth),
     drift: reach ? 0 : getSlideCenter(near) - view,
   };
