@@ -47,7 +47,6 @@ export async function generateMetadata({ params }: IPostPageProps): Promise<Meta
     title: post.data.title,
     description,
     canonical: `/posts/${slug}`,
-    metaTitle: { absolute: post.data.title },
     openGraph: {
       type: 'article',
       publishedTime: post.data.createdTime,

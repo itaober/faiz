@@ -11,7 +11,7 @@ import {
   writeContentJson,
 } from '@/lib/storage/r2';
 
-import { addMemoOnce, memoMonthsToSearch } from './memo-list';
+import { addMemoOnce, memoDate, memoMonthsToSearch } from './memo-list';
 
 export const MemoSchema = z.object({
   id: z.string(),
@@ -75,6 +75,12 @@ export const getMemosByMonths = async (months: string[]): Promise<MemoList> => {
   const results = await Promise.all(months.map(month => getMemosByMonth(month)));
   return results.flat();
 };
+
+/** The memos of a `YYYY-MM-DD` day, in the order they were written. */
+export const getMemosByDate = cache(async (date: string): Promise<MemoList> => {
+  const memos = await getMemosByMonth(date.slice(0, 7).replace('-', ''));
+  return memos.filter(memo => memoDate(memo) === date).reverse();
+});
 
 /** A memo by id for its permalink, reading its likeliest month first; null when no file has it. */
 export const getMemoById = cache(async (id: string): Promise<Memo | null> => {

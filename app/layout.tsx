@@ -73,10 +73,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   if (!authorInfo) {
     return {
-      title: {
-        default: 'Faiz',
-        template: '%s - Faiz',
-      },
+      title: 'Faiz',
     };
   }
 
@@ -89,10 +86,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: siteUrl,
-    title: {
-      default: authorInfo.name,
-      template: `%s - ${authorInfo.name}`,
-    },
+    title: authorInfo.name,
     description: buildDescription(authorInfo?.bio, authorInfo.name),
     // Not the avatar: `site`'s avatar is the 3024px original, and pointing the
     // favicon at it made every visitor download 276 KB to paint 16 CSS pixels.
