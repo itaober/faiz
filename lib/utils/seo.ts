@@ -39,7 +39,6 @@ interface BuildPageMetadataInput {
   title: string;
   description: string;
   canonical: string;
-  metaTitle?: Metadata['title'];
   openGraph?: Metadata['openGraph'];
   twitter?: Metadata['twitter'];
 }
@@ -48,7 +47,6 @@ export const buildPageMetadata = ({
   title,
   description,
   canonical,
-  metaTitle,
   openGraph,
   twitter,
 }: BuildPageMetadataInput): Metadata => {
@@ -69,7 +67,7 @@ export const buildPageMetadata = ({
   const mergedTwitter = twitter ? { ...baseTwitter, ...twitter } : baseTwitter;
 
   return {
-    title: metaTitle ?? title,
+    title,
     description,
     alternates: {
       canonical,
