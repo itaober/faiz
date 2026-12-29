@@ -6,6 +6,7 @@ import { RSS_FEED_PATH } from '@/lib/constants/seo';
 import { newestFirst } from '@/lib/created-time';
 import { getMetaInfo, getPostIndexInfo, type PostIndex } from '@/lib/data/data';
 import { getPostMDX } from '@/lib/data/mdx';
+import { memoDate } from '@/lib/data/memo-list';
 import { getMemos, type MemoList } from '@/lib/data/memos';
 import { mdxTodoListsToMarkdown } from '@/lib/mdx-editing';
 import { mdxImagesToMarkdown } from '@/lib/post-images';
@@ -71,7 +72,7 @@ const groupMemosByDate = (memoList: MemoList, today: string) => {
   const memosByDate = new Map<string, MemoList>();
 
   for (const memo of memoList) {
-    const dateStr = dayjs(memo.createdTime).format('YYYY-MM-DD');
+    const dateStr = memoDate(memo);
     if (dateStr >= today) continue;
 
     const memos = memosByDate.get(dateStr);
@@ -103,18 +104,19 @@ const createMemoFeedItems = async (
       const mergedContent = await Promise.all(
         sortedMemos.map(async memo => {
           const time = dayjs(memo.createdTime).format('HH:mm');
-          const htmlContent = await toFeedHtml(memo.content);
-          return `<p><strong>${time}</strong></p>${htmlContent}`;
+          const photos = memo.images.map(src => `![](${src})`).join('\n\n');
+          // Apart from the text, whose last block (an unclosed fence, say) could swallow them.
+          const [text, images] = await Promise.all([toFeedHtml(memo.content), toFeedHtml(photos)]);
+          return `<p><strong>${time}</strong></p>${text}${images}`;
         }),
       );
 
       return {
         title: `Memos #${dateStr}`,
+        // Subscribers already hold entries under this id; changing it re-posts them all.
         id: `${feedDomain}/memos#${dateStr}`,
-        // Every day used to point at /memos, so readers that key on the link
-        // collapsed the whole memo history into a single entry. The id stays
-        // put, so existing subscribers see no re-posts.
-        link: `${feedDomain}/memos/${sortedMemos[0].id}`,
+        // Unique per day: readers that key on the link would collapse days sharing one.
+        link: `${feedDomain}/memos/${dateStr}`,
         date: dayjs(dateStr).add(1, 'day').startOf('day').toDate(),
         category: [{ name: 'memo' }],
         content: mergedContent.join('<hr/>'),

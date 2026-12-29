@@ -7,6 +7,13 @@ interface IMemoLike {
   id: string;
 }
 
+const MEMO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const isMemoDate = (value: string) => MEMO_DATE.test(value);
+
+/** The Shanghai day a memo belongs to; `createdTime` is stored as `YYYY-MM-DD HH:mm:ss` there. */
+export const memoDate = (memo: { createdTime: string }) => memo.createdTime.slice(0, 10);
+
 /** `memo_<UTC YYYYMMDDHHmmss>_<base36>`, as the memo editor generates on open. */
 const NEW_MEMO_ID = /^memo_(\d{6})\d{8}_[0-9a-z]{1,6}$/;
 

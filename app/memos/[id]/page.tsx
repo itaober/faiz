@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import MotionWrapper from '@/components/motion-wrapper';
-import { getMemoById, getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
+import { isMemoDate, memoDate } from '@/lib/data/memo-list';
+import { getMemoById, getMemosByDate, getMemosByMonths, getMemosIndex } from '@/lib/data/memos';
 import { buildDescription, buildPageMetadata } from '@/lib/utils/seo';
 
 import MemoCard from '../_components/memo-card';
@@ -12,16 +13,25 @@ import MemoList from '../_components/memo-list';
 import { MemosProvider } from '../_context/memos-context';
 
 interface IMemoPageProps {
+  /** A memo's id, or a `YYYY-MM-DD` day for all of that day's memos. */
   params: Promise<{ id: string }>;
 }
 
-// Prerender every memo permalink; new ids created after a build still render
+const getPageMemos = async (id: string) => {
+  if (isMemoDate(id)) {
+    return getMemosByDate(id);
+  }
+  const memo = await getMemoById(id);
+  return memo ? [memo] : [];
+};
+
+// Prerender every memo and day permalink; new ones created after a build still render
 // on demand (dynamicParams) and are cached like any ISR page, which is also how
 // they render when storage can't be listed at build time.
 export async function generateStaticParams() {
   try {
     const memos = await getMemosByMonths(await getMemosIndex());
-    return memos.map(memo => ({ id: memo.id }));
+    return [...new Set(memos.flatMap(memo => [memo.id, memoDate(memo)]))].map(id => ({ id }));
   } catch (error) {
     console.error('[memos] prerendering no permalinks: memos unavailable at build', error);
     return [];
@@ -30,13 +40,13 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: IMemoPageProps): Promise<Metadata> {
   const { id } = await params;
-  const memo = await getMemoById(id);
-  if (!memo) {
+  const memos = await getPageMemos(id);
+  if (memos.length === 0) {
     return {};
   }
-  const description = buildDescription(memo.content, 'Memo');
+  const description = buildDescription(memos.map(memo => memo.content).join('\n\n'), 'Memo');
   return buildPageMetadata({
-    title: description.slice(0, 40) || 'Memo',
+    title: isMemoDate(id) ? `Memos #${id}` : description.slice(0, 40),
     description,
     canonical: `/memos/${id}`,
   });
@@ -44,8 +54,8 @@ export async function generateMetadata({ params }: IMemoPageProps): Promise<Meta
 
 export default async function MemoPage({ params }: IMemoPageProps) {
   const { id } = await params;
-  const memo = await getMemoById(id);
-  if (!memo) {
+  const memos = await getPageMemos(id);
+  if (memos.length === 0) {
     notFound();
   }
 
@@ -61,7 +71,9 @@ export default async function MemoPage({ params }: IMemoPageProps) {
             Memos
           </Link>
           <MemoList>
-            <MemoCard memo={memo} eager />
+            {memos.map((memo, index) => (
+              <MemoCard key={memo.id} memo={memo} eager={index === 0} />
+            ))}
           </MemoList>
         </div>
       </MotionWrapper>

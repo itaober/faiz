@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import {
   addMemoOnce,
+  isMemoDate,
   isNewMemoId,
+  memoDate,
   memoMonthsToSearch,
   olderMemoMonth,
 } from '../lib/data/memo-list.ts';
@@ -57,4 +59,11 @@ test('load more continues from the last month shown, even after a new month appe
   assert.equal(olderMemoMonth(['202612', ...months], '202610'), '202609');
   // The month shown last was emptied and dropped from the index.
   assert.equal(olderMemoMonth(['202611', '202609'], '202610'), '202609');
+});
+
+test("a memo's day is its Shanghai date, not the UTC one in its id", () => {
+  const late = { ...memo('memo_20261109161917_a'), createdTime: '2026-11-10 00:31:50' };
+  assert.equal(memoDate(late), '2026-11-10');
+  assert.equal(isMemoDate('2026-11-10'), true);
+  assert.equal(isMemoDate(late.id), false);
 });
